@@ -240,6 +240,18 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
                 accent = JumpLabPalette.CourtOrange,
             )
         }
+
+        snapshot.lastCoachingCue?.let { cue ->
+            Text(
+                text = cue.shortCue,
+                color = if (cue.isWarning) JumpLabPalette.ZoneYellow else JumpLabPalette.ZoneGreen,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
 

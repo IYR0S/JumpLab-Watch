@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.jumplab.R
 import com.jumplab.data.JumpLabRepository
+import com.jumplab.dsp.CoachingCue
 import com.jumplab.dsp.CutEvent
 import com.jumplab.dsp.EngineEvent
 import com.jumplab.dsp.ImuSample
@@ -54,6 +55,7 @@ data class LiveSessionSnapshot(
     val allTimeBestCm: Float = 0f,
     val jumpCount: Int = 0,
     val isLastJumpPr: Boolean = false,
+    val lastCoachingCue: CoachingCue? = null,
     // Asphalt Tendon Load
     val totalAsphaltLoad: Float = 0f,
     val redZoneThreshold: Float = 600f,
@@ -296,6 +298,7 @@ class SessionForegroundService : LifecycleService() {
                 allTimeBestCm = newAllTime,
                 jumpCount = eng.jumpCount,
                 isLastJumpPr = jumpEvent.isSessionBest || jumpEvent.isAllTimeBest,
+                lastCoachingCue = jumpEvent.coachingCue,
                 totalAsphaltLoad = load.totalLoad,
                 loadFractionOfRed = load.fractionOfRed,
                 loadZone = load.zone,

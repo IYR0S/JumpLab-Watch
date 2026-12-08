@@ -34,6 +34,7 @@ fun HomeScreen(
     onStartMode: (TrainingMode) -> Unit,
     onResumeActive: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenCoachTips: () -> Unit,
     onOpenCalibrate: () -> Unit,
 ) {
     RotaryWatchListScaffold {
@@ -112,6 +113,15 @@ fun HomeScreen(
                 subtitle = "200Hz CSV capture",
                 accent = JumpLabPalette.ZoneYellow,
                 onClick = { onStartMode(TrainingMode.RAW_LOGGER) },
+            )
+        }
+
+        item {
+            ModeActionChip(
+                title = "COACH TIPS",
+                subtitle = "Momentum & arm swing",
+                accent = JumpLabPalette.ZoneGreen,
+                onClick = onOpenCoachTips,
             )
         }
 

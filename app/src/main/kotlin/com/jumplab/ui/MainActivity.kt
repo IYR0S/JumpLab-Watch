@@ -15,7 +15,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import com.jumplab.dsp.JumpCoach
 import com.jumplab.ui.screens.CalibrateScreen
+import com.jumplab.ui.screens.CoachTipsScreen
 import com.jumplab.ui.screens.HistoryScreen
 import com.jumplab.ui.screens.HomeScreen
 import com.jumplab.ui.screens.LiveSessionScreen
@@ -26,6 +28,7 @@ private object Routes {
     const val HOME = "home"
     const val LIVE = "live"
     const val HISTORY = "history"
+    const val COACH_TIPS = "coach_tips"
     const val SESSION_DETAIL = "session/{sessionId}"
     const val CALIBRATE = "calibrate"
 
@@ -95,11 +98,27 @@ fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
                     vm.clearStatusMessage()
                     navController.navigate(Routes.HISTORY)
                 },
+                onOpenCoachTips = {
+                    vm.clearStatusMessage()
+                    navController.navigate(Routes.COACH_TIPS)
+                },
                 onOpenCalibrate = {
                     vm.clearStatusMessage()
                     navController.navigate(Routes.CALIBRATE)
                 },
             )
+        }
+
+        composable(Routes.COACH_TIPS) {
+            val latestJumpSession = recentSessions.firstOrNull { it.jumpCount > 0 }
+            val personalized = JumpCoach.recommendFromSession(
+                bestJumpCm = latestJumpSession?.bestJumpCm ?: 0f,
+                avgJumpCm = latestJumpSession?.avgJumpCm ?: 0f,
+                totalAsphaltLoad = latestJumpSession?.totalAsphaltLoad ?: 0f,
+                redZoneThreshold = calibration.redZoneLoadThreshold,
+                jumpCount = latestJumpSession?.jumpCount ?: 0,
+            )
+            CoachTipsScreen(personalizedCue = personalized)
         }
 
         composable(Routes.LIVE) {

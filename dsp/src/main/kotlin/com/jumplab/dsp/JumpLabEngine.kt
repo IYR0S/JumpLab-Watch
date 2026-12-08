@@ -24,6 +24,7 @@ sealed interface EngineEvent {
         val jumpIndex: Int,
         val isSessionBest: Boolean,
         val isAllTimeBest: Boolean,
+        val coachingCue: CoachingCue = JumpCoach.analyzeJump(result, load, result.heightCm, jumpIndex),
     ) : EngineEvent {
         override val timestampNs: Long get() = result.landingTimestampNs
     }
@@ -71,6 +72,8 @@ class JumpLabEngine(
     val averageJumpCm: Float get() = if (jumpCount == 0) 0f else (heightSumCm / jumpCount).toFloat()
 
     var lastJump: JumpResult? = null
+        private set
+    var lastCoachingCue: CoachingCue? = null
         private set
     var lastCut: CutEvent? = null
         private set
@@ -122,7 +125,9 @@ class JumpLabEngine(
         if (allTime) allTimeBestCm = r.heightCm
         lastJump = r
         val load = impact.registerLoad(r.asphaltLoadScore)
-        return EngineEvent.Jump(r, load, jumpCount, sessionBest, allTime)
+        val cue = JumpCoach.analyzeJump(r, load, sessionBestCm, jumpCount)
+        lastCoachingCue = cue
+        return EngineEvent.Jump(r, load, jumpCount, sessionBest, allTime, cue)
     }
 }
 
