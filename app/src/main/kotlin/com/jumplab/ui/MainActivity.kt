@@ -1,0 +1,158 @@
+package com.jumplab.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import com.jumplab.ui.screens.CalibrateScreen
+import com.jumplab.ui.screens.HistoryScreen
+import com.jumplab.ui.screens.HomeScreen
+import com.jumplab.ui.screens.LiveSessionScreen
+import com.jumplab.ui.screens.SessionDetailScreen
+import com.jumplab.ui.theme.JumpLabTheme
+
+private object Routes {
+    const val HOME = "home"
+    const val LIVE = "live"
+    const val HISTORY = "history"
+    const val SESSION_DETAIL = "session/{sessionId}"
+    const val CALIBRATE = "calibrate"
+
+    fun sessionDetail(sessionId: Long): String = "session/$sessionId"
+}
+
+/**
+ * Main Wear OS 5 entry point hosting the swipe-dismissable navigation graph for JumpLab Watch.
+ */
+class MainActivity : ComponentActivity() {
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* non-blocking */ }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestNotificationPermissionIfNeeded()
+
+        setContent {
+            JumpLabTheme {
+                JumpLabWatchApp()
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}
+
+@Composable
+fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
+    val navController = rememberSwipeDismissableNavController()
+
+    val liveSnapshot by vm.liveSession.collectAsStateWithLifecycle()
+    val calibration by vm.calibration.collectAsStateWithLifecycle()
+    val allTimeBestCm by vm.allTimeBestCm.collectAsStateWithLifecycle()
+    val lifetimeJumps by vm.totalLifetimeJumps.collectAsStateWithLifecycle()
+    val recentSessions by vm.recentSessions.collectAsStateWithLifecycle()
+    val statusMessage by vm.statusMessage.collectAsStateWithLifecycle()
+
+    SwipeDismissableNavHost(
+        navController = navController,
+        startDestination = Routes.HOME,
+    ) {
+        composable(Routes.HOME) {
+            HomeScreen(
+                allTimeBestCm = allTimeBestCm,
+                targetDunkCm = calibration.targetDunkJumpCm,
+                activeRunState = liveSnapshot.runState,
+                activeMode = liveSnapshot.mode,
+                onStartMode = { mode ->
+                    vm.clearStatusMessage()
+                    vm.startWorkout(mode)
+                    navController.navigate(Routes.LIVE)
+                },
+                onResumeActive = {
+                    navController.navigate(Routes.LIVE)
+                },
+                onOpenHistory = {
+                    vm.clearStatusMessage()
+                    navController.navigate(Routes.HISTORY)
+                },
+                onOpenCalibrate = {
+                    vm.clearStatusMessage()
+                    navController.navigate(Routes.CALIBRATE)
+                },
+            )
+        }
+
+        composable(Routes.LIVE) {
+            LiveSessionScreen(
+                snapshot = liveSnapshot,
+                onTogglePause = vm::togglePauseResume,
+                onDumpWaveform = vm::dump10sWaveform,
+                onStopAndExit = {
+                    vm.stopWorkout()
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                },
+            )
+        }
+
+        composable(Routes.HISTORY) {
+            HistoryScreen(
+                allTimeBestCm = allTimeBestCm,
+                targetDunkCm = calibration.targetDunkJumpCm,
+                totalLifetimeJumps = lifetimeJumps,
+                sessions = recentSessions,
+                statusMessage = statusMessage,
+                onSelectSession = { sessionId ->
+                    vm.clearStatusMessage()
+                    navController.navigate(Routes.sessionDetail(sessionId))
+                },
+                onExportAll = vm::exportAllSessionsCsv,
+            )
+        }
+
+        composable(Routes.SESSION_DETAIL) { backStackEntry ->
+            val sessionId = backStackEntry.arguments
+                ?.getString("sessionId")
+                ?.toLongOrNull() ?: 0L
+            val detail by vm.observeSessionDetail(sessionId).collectAsState(initial = null)
+            SessionDetailScreen(
+                bundle = detail,
+                statusMessage = statusMessage,
+                onExportCsv = vm::exportSessionCsv,
+            )
+        }
+
+        composable(Routes.CALIBRATE) {
+            CalibrateScreen(
+                calibration = calibration,
+                statusMessage = statusMessage,
+                onAdjustTargetCm = vm::adjustTargetDunkCm,
+                onAdjustStrictFactor = vm::adjustStrictFactor,
+                onAdjustFreeFactor = vm::adjustFreeFactor,
+                onAdjustTuckMs = vm::adjustTuckCompensationMs,
+                onAdjustRedLoad = vm::adjustRedZoneThreshold,
+                onExportAll = vm::exportAllSessionsCsv,
+                onResetDefaults = vm::resetCalibrationDefaults,
+            )
+        }
+    }
+}
