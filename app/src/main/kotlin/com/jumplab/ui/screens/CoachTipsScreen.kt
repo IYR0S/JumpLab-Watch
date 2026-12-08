@@ -18,11 +18,13 @@ import androidx.wear.compose.material.Text
 import com.jumplab.dsp.CoachingCue
 import com.jumplab.dsp.JumpCoach
 import com.jumplab.dsp.TipCategory
+import com.jumplab.ui.components.JumpTechniqueAnimation
 import com.jumplab.ui.components.RotaryWatchListScaffold
 import com.jumplab.ui.theme.JumpLabPalette
 
 /**
- * Rotary-scrollable Hebrew Jump Technique & Momentum Coaching screen (Espresso on Cream).
+ * Rotary-scrollable Hebrew Jump Technique & Momentum Coaching screen (Espresso on Cream)
+ * with animated biomechanical stick-figure illustrations.
  */
 @Composable
 fun CoachTipsScreen(
@@ -50,6 +52,7 @@ fun CoachTipsScreen(
                     JumpLabPalette.AccentTintCard
                 },
                 accentColor = if (personalizedCue.isWarning) JumpLabPalette.ZoneRed else JumpLabPalette.PrCyan,
+                showAnimation = true,
             )
         }
 
@@ -59,6 +62,7 @@ fun CoachTipsScreen(
                 badgeOverride = cue.category.label,
                 background = JumpLabPalette.SurfaceDark,
                 accentColor = cue.category.accentColor(),
+                showAnimation = true,
             )
         }
     }
@@ -70,14 +74,15 @@ private fun CoachTipCard(
     badgeOverride: String,
     background: Color,
     accentColor: Color,
+    showAnimation: Boolean = false,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(background)
             .padding(horizontal = 11.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
             text = badgeOverride,
@@ -86,6 +91,12 @@ private fun CoachTipCard(
             fontWeight = FontWeight.Black,
             maxLines = 1,
         )
+        if (showAnimation) {
+            JumpTechniqueAnimation(
+                category = cue.category,
+                height = 52.dp,
+            )
+        }
         Text(
             text = cue.title,
             color = JumpLabPalette.CrispWhite,

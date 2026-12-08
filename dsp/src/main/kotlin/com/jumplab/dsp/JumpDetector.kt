@@ -148,16 +148,17 @@ data class JumpDetectorConfig(
             requireCountermovement = false,
             takeoffPushG = 0.25f,
             minPeakTakeoffG = 1.30f,
-            freefallEnterG = 0.48f,
-            useMagnitudeFreefall = false,
-            landingSpikeG = 2.3f,
+            freefallEnterG = 0.55f,
+            useMagnitudeFreefall = true,
+            landingSpikeG = 2.2f,
             useShockwaveDetector = true,
-            shockJerkG = 1.2f,
-            shockMinG = 1.7f,
-            softExitG = 0.90f,
-            freefallQualityBandG = 0.55f,
-            minFreefallFraction = 0.62f,
-            maxFreefallBaselineG = 0.50f,
+            shockJerkG = 1.15f,
+            shockMinG = 1.65f,
+            softExitG = 0.95f,
+            softExitMs = 95f,
+            freefallQualityBandG = 0.65f,
+            minFreefallFraction = 0.58f,
+            maxFreefallBaselineG = 0.60f,
         )
 
         fun forMode(mode: DetectionMode, calibrationFactor: Float = 1f, tuckCompensationMs: Float = 0f) = when (mode) {
@@ -292,20 +293,22 @@ class JumpDetector(
         val rawMagG = ws.magnitude / g
         val cfg = config
 
+        val driveG = if (cfg.mode == DetectionMode.FREE_APPROACH) max(vG, magFG) else vG
+
         when (state) {
             JumpState.IDLE -> {
-                if (vG < 1f - cfg.unweightingDipG) {
+                if (!cfg.requireCountermovement && driveG > 1f + cfg.takeoffPushG) {
+                    movementStartIdx = idx
+                    enterTakeoff(t, driveG)
+                } else if (vG < 1f - cfg.unweightingDipG) {
                     enter(JumpState.UNWEIGHTING, t)
                     movementStartIdx = idx
-                } else if (!cfg.requireCountermovement && vG > 1f + cfg.takeoffPushG) {
-                    movementStartIdx = idx
-                    enterTakeoff(t, vG)
                 }
             }
 
             JumpState.UNWEIGHTING -> {
                 when {
-                    vG > 1f + cfg.takeoffPushG -> enterTakeoff(t, vG)
+                    driveG > 1f + cfg.takeoffPushG -> enterTakeoff(t, driveG)
                     isFreefall(vG, magFG) -> {
                         reject(RejectionReason.NO_TAKEOFF_IMPULSE, t, null, "free-fall without propulsion")
                         enterCooldown(t, cfg.rejectCooldownMs)
@@ -315,8 +318,8 @@ class JumpDetector(
             }
 
             JumpState.TAKEOFF -> {
-                if (vG > peakTakeoffG) peakTakeoffG = vG
-                if (vG > 1f + cfg.takeoffPushG) lastPushNs = t
+                if (driveG > peakTakeoffG) peakTakeoffG = driveG
+                if (driveG > 1f + cfg.takeoffPushG) lastPushNs = t
                 if (isFreefall(vG, magFG)) {
                     if (peakTakeoffG < cfg.minPeakTakeoffG) {
                         reject(RejectionReason.NO_TAKEOFF_IMPULSE, t, null, "peak push %.2fg < %.2fg".format(peakTakeoffG, cfg.minPeakTakeoffG))
@@ -340,7 +343,12 @@ class JumpDetector(
                     landingDetectIdx = idx
                     landingDetectNs = t
                 } else {
-                    if (vG > cfg.softExitG) {
+                    val softExceeded = if (cfg.mode == DetectionMode.FREE_APPROACH) {
+                        vG > cfg.softExitG && magFG > cfg.softExitG
+                    } else {
+                        vG > cfg.softExitG
+                    }
+                    if (softExceeded) {
                         if (softSinceNs == Long.MIN_VALUE) {
                             softSinceNs = t
                         } else if (t - softSinceNs >= ms(cfg.softExitMs)) {
@@ -421,50 +429,115 @@ class JumpDetector(
             return null
         }
 
+        val useTotalMag = cfg.mode == DetectionMode.FREE_APPROACH
+        fun sig(idx: Long): Float = if (useTotalMag) h.mag(idx) else h.v(idx)
+
         // 1) Free-fall plateau (robust): median + MAD over the central 60 % of the flight.
         var coreA = tdet + n / 5
         var coreB = ldet - n / 5
         if (coreB <= coreA) { coreA = tdet; coreB = ldet - 1 }
         val coreN = (coreB - coreA + 1).toInt()
         ensureScratch(coreN)
-        for (k in 0 until coreN) scratchF[k] = h.v(coreA + k)
+        for (k in 0 until coreN) scratchF[k] = sig(coreA + k)
         val baseline = median(scratchF, coreN)
         for (k in 0 until coreN) scratchF[k] = abs(scratchF[k] - baseline)
         val sigma = 1.4826f * median(scratchF, coreN)
-        val target = baseline.coerceIn(-0.15f * g, 0.15f * g)
+        val target = if (useTotalMag) {
+            baseline.coerceIn(0f, 0.35f * g)
+        } else {
+            baseline.coerceIn(-0.15f * g, 0.15f * g)
+        }
 
         val refNs = h.t(tdet)
         fun sec(i: Long): Double = (h.t(i) - refNs) * 1e-9
 
-        // 2) Ground contact: steep rising edge extrapolated back to the plateau.
-        val hiL = baseline + max(0.5f * g, 5f * sigma)
+        // 2) Ground contact: sharp rising landing spike.
+        val hiL = if (useTotalMag) max(g, baseline + max(0.55f * g, 4f * sigma)) else baseline + max(0.5f * g, 5f * sigma)
         var i = ldet
-        while (i < nowIdx && h.v(i) < hiL) i++
-        while (i - 1 > tdet && h.v(i - 1) >= hiL) i--
+        while (i < nowIdx && sig(i) < hiL) i++
+        while (i - 1 > tdet && sig(i - 1) >= hiL) i--
         val tLandS: Double = run {
             val t0 = sec(i - 1)
             val t1 = sec(i)
-            val v0 = h.v(i - 1).toDouble()
-            val v1 = h.v(i).toDouble()
+            val v0 = sig(i - 1).toDouble()
+            val v1 = sig(i).toDouble()
             val dt = t1 - t0
             val est = if (v1 - v0 > 1e-6) t0 + (target - v0) / (v1 - v0) * dt else t0
             est.coerceIn(t0 - dt, t1)
         }
 
-        // 3) Take-off: LSQ fit of the final force-decay ramp, extrapolated to the plateau.
-        val hiT = baseline + 0.6f * g
-        val loT = baseline + max(0.15f * g, 3f * sigma)
+        // 3) Take-off:
+        //    - FREE_APPROACH (wrist-mounted arm swing): locate the peak arm-swing spike prior to
+        //      free-fall, then take the sub-sample crossing where a_total drops below 1g (9.81 m/s²),
+        //      which synchronizes wrist arm-whip deceleration with true COM toe-off.
+        //    - STRICT_CMJ: LSQ fit of the final worldAz force-decay ramp extrapolated to 0g plateau.
         val oldest = h.oldestIndex()
-        var j1 = tdet
-        val maxBackNs = ms(400f)
-        while (j1 > oldest && h.v(j1) < hiT && refNs - h.t(j1) < maxBackNs) j1--
-        if (h.v(j1) < hiT) {
-            reject(RejectionReason.NO_TAKEOFF_IMPULSE, h.t(ldet), null, "no take-off force ramp before free-fall")
-            return null
-        }
-        var j2 = j1 + 1
-        while (j2 < ldet && h.v(j2) > loT) j2++
-        val tTakeoffS: Double = run {
+        val maxBackNs = ms(450f)
+        var j2 = tdet
+        val tTakeoffS: Double = if (useTotalMag) {
+            var searchStart = tdet
+            while (searchStart > oldest && refNs - h.t(searchStart) < maxBackNs) searchStart--
+            var peakIdx = searchStart
+            var peakVal = sig(searchStart)
+            var k = searchStart
+            while (k <= tdet) {
+                val v = sig(k)
+                if (v > peakVal) {
+                    peakVal = v
+                    peakIdx = k
+                }
+                k++
+            }
+            if (peakVal < 1.15f * g) {
+                reject(RejectionReason.NO_TAKEOFF_IMPULSE, h.t(ldet), null, "no arm-swing / push peak before free-fall")
+                return null
+            }
+            // Scan forward from peak arm-swing spike to find where a_total drops below 1g (9.81 m/s²),
+            // then continue along the decay ramp to the freefall plateau so takeoff and landing
+            // share the exact same reference level (eliminates systematic +25-30ms bias).
+            var cross1g = peakIdx
+            while (cross1g < ldet && sig(cross1g) >= g) cross1g++
+            val loT = baseline + max(0.15f * g, 2.5f * sigma)
+            var crossLo = cross1g
+            while (crossLo < ldet && sig(crossLo) > loT) crossLo++
+            j2 = crossLo
+            if (crossLo > cross1g && crossLo <= ldet) {
+                var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0
+                var cnt = 0
+                var m = max(peakIdx, cross1g - 1)
+                while (m <= crossLo) {
+                    val x = sec(m)
+                    val y = sig(m).toDouble()
+                    sx += x; sy += y; sxx += x * x; sxy += x * y
+                    cnt++
+                    m++
+                }
+                val den = cnt * sxx - sx * sx
+                val slope = if (cnt >= 2 && abs(den) > 1e-18) (cnt * sxy - sx * sy) / den else 0.0
+                val lo = sec(cross1g)
+                val hi = sec(crossLo) + (sec(crossLo) - sec(max(cross1g, crossLo - 1))) * 2
+                if (slope < -1e-6) {
+                    val icpt = (sy - slope * sx) / cnt
+                    ((target - icpt) / slope).coerceIn(lo, hi)
+                } else {
+                    sec(crossLo)
+                }
+            } else if (cross1g > peakIdx && cross1g <= ldet) {
+                sec(cross1g)
+            } else {
+                sec(tdet)
+            }
+        } else {
+            val hiT = baseline + 0.6f * g
+            val loT = baseline + max(0.15f * g, 3f * sigma)
+            var j1 = tdet
+            while (j1 > oldest && h.v(j1) < hiT && refNs - h.t(j1) < maxBackNs) j1--
+            if (h.v(j1) < hiT) {
+                reject(RejectionReason.NO_TAKEOFF_IMPULSE, h.t(ldet), null, "no take-off force ramp before free-fall")
+                return null
+            }
+            j2 = j1 + 1
+            while (j2 < ldet && h.v(j2) > loT) j2++
             var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0
             var cnt = 0
             var k = j1
@@ -483,7 +556,6 @@ class JumpDetector(
                 val icpt = (sy - slope * sx) / cnt
                 ((target - icpt) / slope).coerceIn(lo, hi)
             } else {
-                // Degenerate: interpolate the mid-level crossing.
                 val mid = baseline + 0.3f * g
                 var m = j1
                 while (m < j2 && h.v(m + 1) > mid) m++
@@ -518,7 +590,7 @@ class JumpDetector(
                 val ts = sec(k)
                 if (ts > tTakeoffS && ts < tLandS) {
                     total++
-                    if (h.v(k) < band) inBand++
+                    if (sig(k) < band) inBand++
                 }
                 k++
             }

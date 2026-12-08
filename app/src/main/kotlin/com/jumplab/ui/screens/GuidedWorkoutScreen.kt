@@ -120,7 +120,7 @@ fun GuidedWorkoutScreen(
         }
     }
 
-    // Countdown timer for Warm-up and 75s Neural Rest steps
+    // Countdown timer for Warm-up and 75s Neural Rest steps (with 10-second prep vibration!)
     LaunchedEffect(stepIndex, currentStep.durationSeconds) {
         if (currentStep.durationSeconds > 0) {
             var sec = currentStep.durationSeconds
@@ -129,7 +129,13 @@ fun GuidedWorkoutScreen(
                 delay(1_000L)
                 sec--
                 remainingSec = sec
-                if (sec == 3) haptics.vibrateLateralCut()
+                if (currentStep.isRest && sec == 10) {
+                    // Samsung Health style 10-second prep alert before next max-effort plyo set
+                    haptics.vibrateNewPr()
+                    voiceCoach.speak("עוד עשר שניות לסט הבא, התכונן!")
+                } else if (sec in 1..3) {
+                    haptics.vibrateLateralCut()
+                }
             }
             haptics.vibrateNewPr()
             if (stepIndex < steps.lastIndex) {
@@ -142,6 +148,14 @@ fun GuidedWorkoutScreen(
         (snapshot.jumpCount - baseJumpCountAtStepStart).coerceIn(0, currentStep.targetJumps)
     } else {
         0
+    }
+
+    val stepAnimCategory: com.jumplab.dsp.TipCategory = when (currentStep.id) {
+        "tech_arm_swing" -> com.jumplab.dsp.TipCategory.ARM_SWING
+        "tech_ssc_load" -> com.jumplab.dsp.TipCategory.TAKEOFF
+        "tech_penultimate" -> com.jumplab.dsp.TipCategory.MOMENTUM
+        "warmup_pogo" -> com.jumplab.dsp.TipCategory.LANDING
+        else -> if (currentStep.isRest) com.jumplab.dsp.TipCategory.RECOVERY else com.jumplab.dsp.TipCategory.TAKEOFF
     }
 
     Box(
@@ -231,19 +245,41 @@ fun GuidedWorkoutScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
 
+                    if (currentStep.stage == WorkoutStage.TECHNIQUE || currentStep.stage == WorkoutStage.WARMUP) {
+                        com.jumplab.ui.components.JumpTechniqueAnimation(
+                            category = stepAnimCategory,
+                            height = 40.dp,
+                            modifier = Modifier.fillMaxWidth(0.78f),
+                        )
+                    }
+
                     if (currentStep.durationSeconds > 0) {
                         val min = remainingSec / 60
                         val sec = remainingSec % 60
+                        val prepAlert = currentStep.isRest && remainingSec in 1..10
                         Text(
                             text = String.format(Locale.US, "%d:%02d", min, sec),
                             style = TextStyle(
-                                color = if (currentStep.isRest) JumpLabPalette.ZoneGreen else JumpLabPalette.PrCyan,
-                                fontSize = 36.sp,
+                                color = when {
+                                    prepAlert -> JumpLabPalette.ZoneRed
+                                    currentStep.isRest -> JumpLabPalette.ZoneGreen
+                                    else -> JumpLabPalette.PrCyan
+                                },
+                                fontSize = 34.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFeatureSettings = "tnum",
                             ),
                             maxLines = 1,
                         )
+                        if (prepAlert) {
+                            Text(
+                                text = "התכונן לסט הבא!",
+                                color = JumpLabPalette.ZoneRed,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                            )
+                        }
                     } else if (currentStep.targetJumps > 0) {
                         val heightText = if (snapshot.jumpCount > 0) {
                             String.format(Locale.US, "%.1f ס\"מ", snapshot.lastJumpCm)
@@ -254,7 +290,7 @@ fun GuidedWorkoutScreen(
                             text = heightText,
                             style = TextStyle(
                                 color = JumpLabPalette.CrispWhite,
-                                fontSize = 28.sp,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFeatureSettings = "tnum",
                             ),
@@ -272,11 +308,11 @@ fun GuidedWorkoutScreen(
                     Text(
                         text = currentStep.technicalGoal,
                         color = JumpLabPalette.MutedSilver,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        lineHeight = 12.sp,
+                        lineHeight = 11.sp,
                     )
                 }
             }

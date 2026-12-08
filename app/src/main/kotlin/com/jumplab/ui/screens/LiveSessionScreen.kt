@@ -14,9 +14,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +32,7 @@ import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Text
 import com.jumplab.dsp.TrainingMode
+import com.jumplab.sensor.HapticController
 import com.jumplab.sensor.LiveSessionSnapshot
 import com.jumplab.sensor.SessionRunState
 import com.jumplab.sensor.shortLabel
@@ -33,10 +40,12 @@ import com.jumplab.ui.components.AsphaltLoadBar
 import com.jumplab.ui.components.LiveHzBadge
 import com.jumplab.ui.components.PerimeterLoadArc
 import com.jumplab.ui.theme.JumpLabPalette
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 /**
  * Hebrew Espresso-on-Cream Live Workout Session screen for circular Wear OS 5 watch faces.
+ * Includes a built-in 75s Smart Neural Rest Timer with a 10-second preparation haptic pulse.
  */
 @Composable
 fun LiveSessionScreen(
@@ -45,6 +54,22 @@ fun LiveSessionScreen(
     onDumpWaveform: () -> Unit,
     onStopAndExit: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val haptics = remember { HapticController(context) }
+    var restSeconds by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(restSeconds > 0) {
+        while (restSeconds > 0) {
+            delay(1_000L)
+            restSeconds--
+            when (restSeconds) {
+                10 -> haptics.vibrateNewPr() // 10-second preparation alert
+                3, 2, 1 -> haptics.vibrateLateralCut()
+                0 -> haptics.vibrateNewPr() // Ready for next max-effort set!
+            }
+        }
+    }
+
     val isPaused = snapshot.runState == SessionRunState.PAUSED
     val isJumpMode = snapshot.mode == TrainingMode.CMJ_TEST || snapshot.mode == TrainingMode.DUNK_FREE
 
@@ -72,8 +97,16 @@ fun LiveSessionScreen(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 LiveHzBadge(measuredHz = snapshot.measuredHz, isPaused = isPaused)
                 Text(
-                    text = snapshot.mode.shortLabel(),
-                    color = JumpLabPalette.CourtOrange,
+                    text = if (restSeconds > 0) {
+                        if (restSeconds <= 10) "מתכונן! ${restSeconds}s" else "מנוחה ${restSeconds}s"
+                    } else {
+                        snapshot.mode.shortLabel()
+                    },
+                    color = when {
+                        restSeconds in 1..10 -> JumpLabPalette.ZoneRed
+                        restSeconds > 10 -> JumpLabPalette.ZoneGreen
+                        else -> JumpLabPalette.CourtOrange
+                    },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Black,
                     maxLines = 1,
@@ -97,14 +130,14 @@ fun LiveSessionScreen(
                 Spacer(modifier = Modifier.height(4.dp))
             }
 
-            // --- Bottom Controls: השהה/המשך • CSV • עצור ---
+            // --- Bottom Controls: השהה/המשך • מנוחה 75s / CSV • עצור ---
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
                     onClick = onTogglePause,
-                    modifier = Modifier.size(width = 56.dp, height = 32.dp),
+                    modifier = Modifier.size(width = 54.dp, height = 32.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         backgroundColor = if (isPaused) JumpLabPalette.ZoneGreen else JumpLabPalette.SurfaceElevated,
@@ -119,7 +152,24 @@ fun LiveSessionScreen(
                     )
                 }
 
-                if (snapshot.mode != TrainingMode.RAW_LOGGER) {
+                if (isJumpMode) {
+                    Button(
+                        onClick = { restSeconds = if (restSeconds > 0) 0 else 75 },
+                        modifier = Modifier.size(34.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            backgroundColor = if (restSeconds > 0) JumpLabPalette.ZoneGreen else JumpLabPalette.SurfaceElevated,
+                            contentColor = if (restSeconds > 0) JumpLabPalette.OnAccent else JumpLabPalette.CourtOrange,
+                        ),
+                    ) {
+                        Text(
+                            text = if (restSeconds > 0) "${restSeconds}" else "75s",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                        )
+                    }
+                } else if (snapshot.mode != TrainingMode.RAW_LOGGER) {
                     Button(
                         onClick = onDumpWaveform,
                         modifier = Modifier.size(32.dp),
@@ -140,7 +190,7 @@ fun LiveSessionScreen(
 
                 Button(
                     onClick = onStopAndExit,
-                    modifier = Modifier.size(width = 54.dp, height = 32.dp),
+                    modifier = Modifier.size(width = 52.dp, height = 32.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         backgroundColor = JumpLabPalette.ZoneRed,
