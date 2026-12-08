@@ -46,17 +46,16 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "JUMPLAB",
+                    text = "ג׳אמפ-לאב",
                     color = JumpLabPalette.CourtOrange,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 1.5.sp,
                     maxLines = 1,
                 )
                 val prText = if (allTimeBestCm > 0f) {
-                    String.format(Locale.US, "PR %.1f / %.0f cm", allTimeBestCm, targetDunkCm)
+                    String.format(Locale.US, "שיא %.1f / יעד %.0f ס\"מ", allTimeBestCm, targetDunkCm)
                 } else {
-                    String.format(Locale.US, "GOAL %.0f cm", targetDunkCm)
+                    String.format(Locale.US, "יעד דאנק %.0f ס\"מ", targetDunkCm)
                 }
                 Text(
                     text = prText,
@@ -71,10 +70,10 @@ fun HomeScreen(
         if (activeRunState != SessionRunState.IDLE) {
             item {
                 ModeActionChip(
-                    title = "LIVE • ${activeMode.shortLabel()}",
-                    subtitle = if (activeRunState == SessionRunState.PAUSED) "Tap to resume" else "Recording 200Hz",
+                    title = "פעיל • ${activeMode.shortLabel()}",
+                    subtitle = if (activeRunState == SessionRunState.PAUSED) "לחץ להמשך" else "מקליט 200Hz",
                     accent = JumpLabPalette.ZoneGreen,
-                    background = Color(0xFF0B2B1A),
+                    background = JumpLabPalette.AccentTintCard,
                     onClick = onResumeActive,
                 )
             }
@@ -82,8 +81,8 @@ fun HomeScreen(
 
         item {
             ModeActionChip(
-                title = "CMJ TEST",
-                subtitle = "Strict hands-on-hips",
+                title = "קפיצת CMJ",
+                subtitle = "בדיקה נקייה • ידיים על מותניים",
                 accent = JumpLabPalette.CourtOrange,
                 onClick = { onStartMode(TrainingMode.CMJ_TEST) },
             )
@@ -91,8 +90,8 @@ fun HomeScreen(
 
         item {
             ModeActionChip(
-                title = "DUNK / FREE",
-                subtitle = "Approach + arm swing",
+                title = "דאנק / חופשי",
+                subtitle = "ריצה ותנופת ידיים",
                 accent = JumpLabPalette.CourtOrangeBright,
                 onClick = { onStartMode(TrainingMode.DUNK_FREE) },
             )
@@ -100,8 +99,8 @@ fun HomeScreen(
 
         item {
             ModeActionChip(
-                title = "LATERAL",
-                subtitle = "Perimeter COD cuts",
+                title = "תנועה צידית",
+                subtitle = "חיתוכי הגנה וזריזות",
                 accent = JumpLabPalette.PrCyan,
                 onClick = { onStartMode(TrainingMode.LATERAL) },
             )
@@ -109,8 +108,8 @@ fun HomeScreen(
 
         item {
             ModeActionChip(
-                title = "RAW LOGGER",
-                subtitle = "200Hz CSV capture",
+                title = "הקלטת 200Hz",
+                subtitle = "שמירת CSV גולמי לכיול",
                 accent = JumpLabPalette.ZoneYellow,
                 onClick = { onStartMode(TrainingMode.RAW_LOGGER) },
             )
@@ -118,8 +117,8 @@ fun HomeScreen(
 
         item {
             ModeActionChip(
-                title = "COACH TIPS",
-                subtitle = "Momentum & arm swing",
+                title = "טיפים לאימון",
+                subtitle = "תנופה, הנפת ידיים וטכניקה",
                 accent = JumpLabPalette.ZoneGreen,
                 onClick = onOpenCoachTips,
             )
@@ -127,8 +126,8 @@ fun HomeScreen(
 
         item {
             ModeActionChip(
-                title = "HISTORY & PR",
-                subtitle = "Sessions & dunk bar",
+                title = "היסטוריה ושיאים",
+                subtitle = "אימונים והתקדמות לדאנק",
                 accent = JumpLabPalette.CrispWhite,
                 onClick = onOpenHistory,
             )
@@ -136,8 +135,8 @@ fun HomeScreen(
 
         item {
             ModeActionChip(
-                title = "CALIBRATE",
-                subtitle = "Factors & CSV export",
+                title = "כיול והגדרות",
+                subtitle = "פקטורים וייצוא CSV",
                 accent = JumpLabPalette.MutedSilver,
                 onClick = onOpenCalibrate,
             )

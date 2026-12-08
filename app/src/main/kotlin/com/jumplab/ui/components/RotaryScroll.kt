@@ -140,7 +140,7 @@ fun PerimeterLoadArc(
 }
 
 /**
- * Compact horizontal Asphalt Load Bar (Green / Yellow / Red) readable under bright sunlight.
+ * Compact horizontal Asphalt Load Bar (Green / Yellow / Red) readable on Warm Cream.
  */
 @Composable
 fun AsphaltLoadBar(
@@ -150,13 +150,18 @@ fun AsphaltLoadBar(
 ) {
     val fillFraction = loadFractionOfRed.coerceIn(0f, 1f)
     val barColor = zone.toColor()
+    val zoneLabel = when (zone) {
+        LoadZone.GREEN -> "תקין"
+        LoadZone.YELLOW -> "גבוה"
+        LoadZone.RED -> "אדום"
+    }
     Row(
         modifier = modifier.fillMaxWidth(0.76f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = "LOAD",
+            text = "עומס",
             color = JumpLabPalette.MutedSilver,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -178,7 +183,7 @@ fun AsphaltLoadBar(
             )
         }
         Text(
-            text = zone.name,
+            text = zoneLabel,
             color = barColor,
             fontSize = 10.sp,
             fontWeight = FontWeight.Black,
@@ -189,7 +194,7 @@ fun AsphaltLoadBar(
 }
 
 /**
- * Live IMU sampling rate indicator dot (Green >= 95 Hz, Amber < 95 Hz, Grey when paused).
+ * Live IMU sampling rate indicator dot (Green >= 95 Hz, Amber < 95 Hz, Taupe when paused).
  */
 @Composable
 fun LiveHzBadge(measuredHz: Float, isPaused: Boolean) {
@@ -200,9 +205,9 @@ fun LiveHzBadge(measuredHz: Float, isPaused: Boolean) {
         else -> JumpLabPalette.CourtOrange
     }
     val label = when {
-        isPaused -> "PAUSED"
+        isPaused -> "מושהה"
         measuredHz >= 1f -> "${measuredHz.toInt()}Hz"
-        else -> "SYNC"
+        else -> "סנכרון"
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,

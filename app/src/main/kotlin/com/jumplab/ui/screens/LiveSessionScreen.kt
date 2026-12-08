@@ -36,13 +36,7 @@ import com.jumplab.ui.theme.JumpLabPalette
 import java.util.Locale
 
 /**
- * Outdoor-readable Live Workout Session screen tailored for circular Wear OS 5 watch faces.
- *
- * Features:
- * - Perimeter circular Asphalt Tendon Load arc + horizontal Green/Yellow/Red load bar.
- * - Giant centered tabular-figure numeric readout (`XX.X cm` for jump modes, `X.XX G` for lateral,
- *   sample count for 200Hz raw logger).
- * - Live IMU Hz indicator dot, Session Best (`PR`), Jump/Cut count, and Pause / 10s-Dump / Stop controls.
+ * Hebrew Espresso-on-Cream Live Workout Session screen for circular Wear OS 5 watch faces.
  */
 @Composable
 fun LiveSessionScreen(
@@ -74,7 +68,7 @@ fun LiveSessionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // --- Top Status Arc Row: Live Hz Dot + Mode / Session Best ---
+            // --- Top Status Arc Row: Live Hz Dot + Mode ---
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 LiveHzBadge(measuredHz = snapshot.measuredHz, isPaused = isPaused)
                 Text(
@@ -93,7 +87,7 @@ fun LiveSessionScreen(
                 TrainingMode.RAW_LOGGER -> RawLoggerCenterReadout(snapshot)
             }
 
-            // --- Asphalt Load Meter (Jump Modes) or Secondary Metric ---
+            // --- Asphalt Load Meter (Jump Modes) ---
             if (isJumpMode) {
                 AsphaltLoadBar(
                     loadFractionOfRed = snapshot.loadFractionOfRed,
@@ -103,7 +97,7 @@ fun LiveSessionScreen(
                 Spacer(modifier = Modifier.height(4.dp))
             }
 
-            // --- Bottom Controls: PAUSE/RESUME • 10s WAVEFORM • STOP ---
+            // --- Bottom Controls: השהה/המשך • CSV • עצור ---
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -114,11 +108,11 @@ fun LiveSessionScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         backgroundColor = if (isPaused) JumpLabPalette.ZoneGreen else JumpLabPalette.SurfaceElevated,
-                        contentColor = if (isPaused) JumpLabPalette.PureBlack else JumpLabPalette.CrispWhite,
+                        contentColor = if (isPaused) JumpLabPalette.OnAccent else JumpLabPalette.CrispWhite,
                     ),
                 ) {
                     Text(
-                        text = if (isPaused) "GO" else "PAUSE",
+                        text = if (isPaused) "המשך" else "השהה",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
@@ -132,7 +126,7 @@ fun LiveSessionScreen(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             backgroundColor = JumpLabPalette.SurfaceElevated,
-                            contentColor = JumpLabPalette.PrCyan,
+                            contentColor = JumpLabPalette.CourtOrange,
                         ),
                     ) {
                         Text(
@@ -150,11 +144,11 @@ fun LiveSessionScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         backgroundColor = JumpLabPalette.ZoneRed,
-                        contentColor = JumpLabPalette.CrispWhite,
+                        contentColor = JumpLabPalette.OnAccent,
                     ),
                 ) {
                     Text(
-                        text = "STOP",
+                        text = "עצור",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
@@ -194,9 +188,9 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
                 maxLines = 1,
             )
             Text(
-                text = " cm",
+                text = " ס\"מ",
                 color = JumpLabPalette.MutedSilver,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 7.dp),
                 maxLines = 1,
@@ -204,7 +198,7 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
         }
 
         val subLine = if (snapshot.jumpCount > 0) {
-            val tag = if (snapshot.isLastJumpPr) "PR! " else ""
+            val tag = if (snapshot.isLastJumpPr) "שיא! " else ""
             String.format(
                 Locale.US,
                 "%s%.0fms • %.1fG",
@@ -213,7 +207,7 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
                 snapshot.lastPeakLandingG,
             )
         } else {
-            "READY TO JUMP"
+            "מוכן לקפיצה"
         }
         Text(
             text = subLine,
@@ -230,12 +224,12 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             CompactMetricPill(
-                label = "PR",
+                label = "שיא",
                 value = String.format(Locale.US, "%.1f", snapshot.sessionBestCm),
                 accent = JumpLabPalette.PrCyan,
             )
             CompactMetricPill(
-                label = "JUMPS",
+                label = "קפיצות",
                 value = snapshot.jumpCount.toString(),
                 accent = JumpLabPalette.CourtOrange,
             )
@@ -244,7 +238,7 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
         snapshot.lastCoachingCue?.let { cue ->
             Text(
                 text = cue.shortCue,
-                color = if (cue.isWarning) JumpLabPalette.ZoneYellow else JumpLabPalette.ZoneGreen,
+                color = if (cue.isWarning) JumpLabPalette.ZoneRed else JumpLabPalette.ZoneGreen,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Black,
                 maxLines = 1,
@@ -284,8 +278,8 @@ private fun LateralCenterReadout(snapshot: LiveSessionSnapshot) {
             )
         }
         val splitLabel = snapshot.lastSplitMs?.let {
-            String.format(Locale.US, "SPLIT %.0f ms", it)
-        } ?: "SLIDE & CUT >2.2G"
+            String.format(Locale.US, "פיצול %.0f ms", it)
+        } ?: "חתוך חזק >2.2G"
         Text(
             text = splitLabel,
             color = JumpLabPalette.MutedSilver,
@@ -300,12 +294,12 @@ private fun LateralCenterReadout(snapshot: LiveSessionSnapshot) {
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             CompactMetricPill(
-                label = "CUTS",
+                label = "חיתוכים",
                 value = snapshot.cutCount.toString(),
                 accent = JumpLabPalette.CourtOrange,
             )
             CompactMetricPill(
-                label = "BEST",
+                label = "שיא",
                 value = String.format(Locale.US, "%.1fG", snapshot.bestCutPeakG),
                 accent = JumpLabPalette.PrCyan,
             )
@@ -319,7 +313,7 @@ private fun RawLoggerCenterReadout(snapshot: LiveSessionSnapshot) {
         Text(
             text = String.format(Locale.US, "%,d", snapshot.rawSamplesLogged),
             style = TextStyle(
-                color = JumpLabPalette.ZoneYellow,
+                color = JumpLabPalette.CourtOrange,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Black,
                 fontFeatureSettings = "tnum",
@@ -327,7 +321,7 @@ private fun RawLoggerCenterReadout(snapshot: LiveSessionSnapshot) {
             maxLines = 1,
         )
         Text(
-            text = "SAMPLES LOGGED",
+            text = "דגימות נשמרו",
             color = JumpLabPalette.MutedSilver,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,

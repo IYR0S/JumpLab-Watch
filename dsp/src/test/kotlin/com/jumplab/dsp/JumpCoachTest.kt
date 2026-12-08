@@ -59,7 +59,7 @@ class JumpCoachTest {
         val cue = JumpCoach.analyzeJump(sampleJump(peakLandingG = 7.2f), sampleLoad(), 60f, 2)
         assertEquals(TipCategory.LANDING, cue.category)
         assertTrue(cue.isWarning)
-        assertEquals("SOFTEN LANDING", cue.shortCue)
+        assertEquals("רכך נחיתה", cue.shortCue)
     }
 
     @Test

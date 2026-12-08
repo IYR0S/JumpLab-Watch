@@ -22,10 +22,7 @@ import com.jumplab.ui.components.RotaryWatchListScaffold
 import com.jumplab.ui.theme.JumpLabPalette
 
 /**
- * Rotary-scrollable Jump Technique & Momentum Coaching screen.
- * Displays a personalized cue derived from the user's latest session followed by curated
- * biomechanical technique cards (penultimate step momentum, arm-swing drive, triple extension,
- * asphalt landing absorption, and rest intervals).
+ * Rotary-scrollable Hebrew Jump Technique & Momentum Coaching screen (Espresso on Cream).
  */
 @Composable
 fun CoachTipsScreen(
@@ -35,7 +32,7 @@ fun CoachTipsScreen(
     RotaryWatchListScaffold {
         item {
             Text(
-                text = "COACH TIPS",
+                text = "טיפים לאימון",
                 color = JumpLabPalette.CourtOrange,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Black,
@@ -46,9 +43,13 @@ fun CoachTipsScreen(
         item {
             CoachTipCard(
                 cue = personalizedCue,
-                badgeOverride = "FOR YOU • ${personalizedCue.category.label}",
-                background = if (personalizedCue.isWarning) Color(0xFF2B1216) else Color(0xFF0C222B),
-                accentColor = if (personalizedCue.isWarning) JumpLabPalette.ZoneYellow else JumpLabPalette.PrCyan,
+                badgeOverride = "בשבילך • ${personalizedCue.category.label}",
+                background = if (personalizedCue.isWarning) {
+                    JumpLabPalette.WarningTintCard
+                } else {
+                    JumpLabPalette.AccentTintCard
+                },
+                accentColor = if (personalizedCue.isWarning) JumpLabPalette.ZoneRed else JumpLabPalette.PrCyan,
             )
         }
 

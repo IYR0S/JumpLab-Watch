@@ -1,29 +1,44 @@
 package com.jumplab.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 import com.jumplab.dsp.LoadZone
 
 /**
- * High-contrast outdoor-sunlight AMOLED color system for Galaxy Watch 7.
- * Pure `#000000` black background maximizes outdoor contrast ratio (>18:1) and saves battery.
+ * Warm **Espresso & Oat Cream** UI palette (WCAG AAA ~15:1 contrast):
+ * - Canvas: Warm Oat Cream (`#FAF3E0`) — soft, glare-free outdoor cream background
+ * - Cards: Soft Travertine (`#EFE4CE`) & Latte (`#E3D4B9`)
+ * - Text & Numbers: Deep Espresso Brown (`#2B1D0C`) & Roasted Mocha (`#6B4C35`)
+ * - Accents: Saddle Caramel (`#8B4513`) & Burnt Terracotta (`#B84A27`)
  */
 object JumpLabPalette {
-    val PureBlack = Color(0xFF000000)
-    val SurfaceDark = Color(0xFF14161A)
-    val SurfaceElevated = Color(0xFF1F2329)
-    val CourtOrange = Color(0xFFFF7A00)
-    val CourtOrangeBright = Color(0xFFFF9E40)
-    val PrCyan = Color(0xFF00E5FF)
-    val CrispWhite = Color(0xFFFFFFFF)
-    val MutedSilver = Color(0xFFB0B8C4)
-    val DimGrey = Color(0xFF5C6470)
+    // Background & Surfaces (Warm Cream family)
+    val PureBlack = Color(0xFFFAF3E0)         // Warm Oat Cream canvas
+    val SurfaceDark = Color(0xFFEFE4CE)       // Soft Travertine card surface
+    val SurfaceElevated = Color(0xFFE3D4B9)   // Warm Latte elevated chip / button
+    val AccentTintCard = Color(0xFFEADBC2)    // Highlighted card surface
+    val WarningTintCard = Color(0xFFF3DDD6)   // Soft Terracotta warning surface
 
-    val ZoneGreen = Color(0xFF00E676)
-    val ZoneYellow = Color(0xFFFFD600)
-    val ZoneRed = Color(0xFFFF1744)
+    // Text & Browns (Espresso & Mocha family)
+    val CrispWhite = Color(0xFF2B1D0C)        // Deep Espresso Brown primary text
+    val MutedSilver = Color(0xFF6B4C35)       // Roasted Mocha secondary text
+    val DimGrey = Color(0xFF8C6D53)           // Warm Taupe subtle labels
+
+    // Accents
+    val CourtOrange = Color(0xFF7A3E12)       // Rich Chestnut / Saddle Brown primary
+    val CourtOrangeBright = Color(0xFF9C5221) // Warm Caramel Brown
+    val PrCyan = Color(0xFFB84A27)            // Burnt Terracotta PR highlight
+    val OnAccent = Color(0xFFFAF3E0)          // Cream text on dark brown buttons
+
+    // Load Zones tuned for high readability on Warm Cream
+    val ZoneGreen = Color(0xFF2E6F40)         // Deep Forest Sage
+    val ZoneYellow = Color(0xFFB86B00)        // Warm Ochre Amber
+    val ZoneRed = Color(0xFFB71C1C)           // Deep Terracotta Crimson
 }
 
 fun LoadZone.toColor(): Color = when (this) {
@@ -32,7 +47,7 @@ fun LoadZone.toColor(): Color = when (this) {
     LoadZone.RED -> JumpLabPalette.ZoneRed
 }
 
-private val WearDarkColors = Colors(
+private val EspressoCreamColors = Colors(
     primary = JumpLabPalette.CourtOrange,
     primaryVariant = JumpLabPalette.CourtOrangeBright,
     secondary = JumpLabPalette.PrCyan,
@@ -40,18 +55,20 @@ private val WearDarkColors = Colors(
     background = JumpLabPalette.PureBlack,
     surface = JumpLabPalette.SurfaceDark,
     error = JumpLabPalette.ZoneRed,
-    onPrimary = JumpLabPalette.PureBlack,
-    onSecondary = JumpLabPalette.PureBlack,
+    onPrimary = JumpLabPalette.OnAccent,
+    onSecondary = JumpLabPalette.OnAccent,
     onBackground = JumpLabPalette.CrispWhite,
     onSurface = JumpLabPalette.CrispWhite,
     onSurfaceVariant = JumpLabPalette.MutedSilver,
-    onError = JumpLabPalette.CrispWhite,
+    onError = JumpLabPalette.OnAccent,
 )
 
 @Composable
 fun JumpLabTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colors = WearDarkColors,
-        content = content,
-    )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        MaterialTheme(
+            colors = EspressoCreamColors,
+            content = content,
+        )
+    }
 }

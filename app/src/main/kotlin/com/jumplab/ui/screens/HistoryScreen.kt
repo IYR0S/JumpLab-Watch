@@ -48,7 +48,7 @@ fun HistoryScreen(
     RotaryWatchListScaffold {
         item {
             Text(
-                text = "HISTORY & PR",
+                text = "היסטוריה ושיאים",
                 color = JumpLabPalette.CourtOrange,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Black,
@@ -72,17 +72,17 @@ fun HistoryScreen(
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     Text(
-                        text = String.format(Locale.US, "PR %.1f cm", allTimeBestCm),
+                        text = String.format(Locale.US, "שיא %.1f ס\"מ", allTimeBestCm),
                         style = TextStyle(
                             color = JumpLabPalette.PrCyan,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Black,
                             fontFeatureSettings = "tnum",
                         ),
                         maxLines = 1,
                     )
                     Text(
-                        text = String.format(Locale.US, "GOAL %.0f (%d%%)", targetDunkCm, pct),
+                        text = String.format(Locale.US, "יעד %.0f (%d%%)", targetDunkCm, pct),
                         color = JumpLabPalette.MutedSilver,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -102,13 +102,13 @@ fun HistoryScreen(
                             .fillMaxWidth(progress.coerceAtLeast(if (allTimeBestCm > 0f) 0.04f else 0f))
                             .height(8.dp)
                             .background(
-                                if (progress >= 1f) JumpLabPalette.ZoneGreen else JumpLabPalette.PrCyan,
+                                if (progress >= 1f) JumpLabPalette.ZoneGreen else JumpLabPalette.CourtOrange,
                             ),
                     )
                 }
 
                 Text(
-                    text = "$totalLifetimeJumps total jumps • ${sessions.size} sessions",
+                    text = "$totalLifetimeJumps קפיצות • ${sessions.size} אימונים",
                     color = JumpLabPalette.DimGrey,
                     fontSize = 10.sp,
                     maxLines = 1,
@@ -132,7 +132,7 @@ fun HistoryScreen(
         if (sessions.isEmpty()) {
             item {
                 Text(
-                    text = "No sessions yet",
+                    text = "אין אימונים עדיין",
                     color = JumpLabPalette.MutedSilver,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(vertical = 10.dp),
@@ -153,12 +153,13 @@ fun HistoryScreen(
                         .fillMaxWidth()
                         .height(44.dp),
                     colors = ChipDefaults.chipColors(
-                        backgroundColor = JumpLabPalette.SurfaceElevated,
-                        contentColor = JumpLabPalette.CourtOrange,
+                        backgroundColor = JumpLabPalette.CourtOrange,
+                        contentColor = JumpLabPalette.OnAccent,
                     ),
                     label = {
                         Text(
-                            text = "EXPORT ALL CSV",
+                            text = "ייצא הכל CSV",
+                            color = JumpLabPalette.OnAccent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
@@ -177,19 +178,19 @@ private fun SessionRowChip(
 ) {
     val dateLabel = formatCompactTimestamp(session.startTime)
     val headline = when (session.mode) {
-        "LATERAL" -> String.format(Locale.US, "LAT • %d cuts (%.1fG)", session.cutCount, session.bestCutPeakG)
-        "RAW_LOGGER" -> "RAW 200Hz CSV"
+        "LATERAL" -> String.format(Locale.US, "צידי • %d חיתוכים (%.1fG)", session.cutCount, session.bestCutPeakG)
+        "RAW_LOGGER" -> "הקלטת 200Hz CSV"
         else -> {
-            val tag = if (session.mode == "DUNK_FREE") "FREE" else "CMJ"
-            String.format(Locale.US, "%s • %.1f cm", tag, session.bestJumpCm)
+            val tag = if (session.mode == "DUNK_FREE") "חופשי" else "CMJ"
+            String.format(Locale.US, "%s • %.1f ס\"מ", tag, session.bestJumpCm)
         }
     }
     val subline = when (session.mode) {
-        "LATERAL" -> "$dateLabel • split ${session.avgCutSplitMs.toInt()}ms"
-        "RAW_LOGGER" -> "$dateLabel • ${session.notes.ifBlank { "saved" }}"
+        "LATERAL" -> "$dateLabel • פיצול ${session.avgCutSplitMs.toInt()}ms"
+        "RAW_LOGGER" -> "$dateLabel • ${session.notes.ifBlank { "נשמר" }}"
         else -> String.format(
             Locale.US,
-            "%s • %d jmp • L %.0f",
+            "%s • %d קפ' • עומס %.0f",
             dateLabel,
             session.jumpCount,
             session.totalAsphaltLoad,
@@ -229,7 +230,7 @@ private fun SessionRowChip(
 }
 
 /**
- * Per-session jump breakdown + One-Tap CSV/JSON offline export screen.
+ * Per-session jump breakdown + One-Tap CSV/JSON offline export screen (Hebrew).
  */
 @Composable
 fun SessionDetailScreen(
@@ -241,7 +242,7 @@ fun SessionDetailScreen(
         if (bundle == null) {
             item {
                 Text(
-                    text = "Loading...",
+                    text = "טוען...",
                     color = JumpLabPalette.MutedSilver,
                     fontSize = 13.sp,
                 )
@@ -251,11 +252,18 @@ fun SessionDetailScreen(
 
         val s = bundle.session
         val orderedJumps = bundle.jumps.sortedBy { it.timestampMs }
+        val modeHebrew = when (s.mode) {
+            "CMJ_TEST" -> "CMJ"
+            "DUNK_FREE" -> "דאנק / חופשי"
+            "LATERAL" -> "תנועה צידית"
+            "RAW_LOGGER" -> "הקלטת 200Hz"
+            else -> s.mode
+        }
 
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "${s.mode} #${s.id}",
+                    text = "$modeHebrew #${s.id}",
                     color = JumpLabPalette.CourtOrange,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Black,
@@ -282,7 +290,7 @@ fun SessionDetailScreen(
                 Text(
                     text = String.format(
                         Locale.US,
-                        "BEST %.1f cm • AVG %.1f",
+                        "שיא %.1f ס\"מ • ממוצע %.1f",
                         s.bestJumpCm,
                         s.avgJumpCm,
                     ),
@@ -294,7 +302,7 @@ fun SessionDetailScreen(
                 Text(
                     text = String.format(
                         Locale.US,
-                        "JUMPS %d • LOAD %.0f",
+                        "קפיצות %d • עומס %.0f",
                         s.jumpCount,
                         s.totalAsphaltLoad,
                     ),
@@ -307,7 +315,7 @@ fun SessionDetailScreen(
                     Text(
                         text = String.format(
                             Locale.US,
-                            "CUTS %d • PEAK %.2fG",
+                            "חיתוכים %d • שיא %.2fG",
                             s.cutCount,
                             s.bestCutPeakG,
                         ),
@@ -327,12 +335,12 @@ fun SessionDetailScreen(
                     .height(42.dp),
                 colors = ChipDefaults.chipColors(
                     backgroundColor = JumpLabPalette.CourtOrange,
-                    contentColor = JumpLabPalette.PureBlack,
+                    contentColor = JumpLabPalette.OnAccent,
                 ),
                 label = {
                     Text(
-                        text = "EXPORT CSV / JSON",
-                        color = JumpLabPalette.PureBlack,
+                        text = "ייצא CSV / JSON",
+                        color = JumpLabPalette.OnAccent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
@@ -379,7 +387,7 @@ private fun JumpBreakdownRow(index: Int, jump: JumpEventEntity) {
             maxLines = 1,
         )
         Text(
-            text = String.format(Locale.US, "%.1f cm", jump.heightCm),
+            text = String.format(Locale.US, "%.1f ס\"מ", jump.heightCm),
             style = TextStyle(
                 color = JumpLabPalette.CrispWhite,
                 fontSize = 13.sp,
@@ -398,6 +406,6 @@ private fun JumpBreakdownRow(index: Int, jump: JumpEventEntity) {
 }
 
 private fun formatCompactTimestamp(epochMs: Long): String {
-    val sdf = SimpleDateFormat("MMM d HH:mm", Locale.US)
+    val sdf = SimpleDateFormat("dd/MM HH:mm", Locale.US)
     return sdf.format(Date(epochMs))
 }

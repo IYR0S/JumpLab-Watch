@@ -531,8 +531,8 @@ class SessionForegroundService : LifecycleService() {
 }
 
 fun TrainingMode.shortLabel(): String = when (this) {
-    TrainingMode.CMJ_TEST -> "CMJ TEST"
-    TrainingMode.DUNK_FREE -> "DUNK / FREE"
-    TrainingMode.LATERAL -> "LATERAL"
-    TrainingMode.RAW_LOGGER -> "RAW LOGGER"
+    TrainingMode.CMJ_TEST -> "קפיצת CMJ"
+    TrainingMode.DUNK_FREE -> "דאנק / חופשי"
+    TrainingMode.LATERAL -> "תנועה צידית"
+    TrainingMode.RAW_LOGGER -> "הקלטת 200Hz"
 }

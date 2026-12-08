@@ -44,7 +44,7 @@ fun CalibrateScreen(
     RotaryWatchListScaffold {
         item {
             Text(
-                text = "CALIBRATE",
+                text = "כיול והגדרות",
                 color = JumpLabPalette.CourtOrange,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Black,
@@ -67,8 +67,8 @@ fun CalibrateScreen(
 
         item {
             CalibrationStepperCard(
-                label = "DUNK GOAL",
-                valueText = String.format(Locale.US, "%.0f cm", calibration.targetDunkJumpCm),
+                label = "יעד דאנק",
+                valueText = String.format(Locale.US, "%.0f ס\"מ", calibration.targetDunkJumpCm),
                 onMinus = { onAdjustTargetCm(-2.0f) },
                 onPlus = { onAdjustTargetCm(+2.0f) },
             )
@@ -76,7 +76,7 @@ fun CalibrateScreen(
 
         item {
             CalibrationStepperCard(
-                label = "CMJ FACTOR",
+                label = "פקטור CMJ",
                 valueText = String.format(Locale.US, "%.2fx", calibration.strictCalibrationFactor),
                 onMinus = { onAdjustStrictFactor(-0.01f) },
                 onPlus = { onAdjustStrictFactor(+0.01f) },
@@ -85,7 +85,7 @@ fun CalibrateScreen(
 
         item {
             CalibrationStepperCard(
-                label = "FREE FACTOR",
+                label = "פקטור חופשי",
                 valueText = String.format(Locale.US, "%.2fx", calibration.freeApproachCalibrationFactor),
                 onMinus = { onAdjustFreeFactor(-0.01f) },
                 onPlus = { onAdjustFreeFactor(+0.01f) },
@@ -94,7 +94,7 @@ fun CalibrateScreen(
 
         item {
             CalibrationStepperCard(
-                label = "TUCK COMP",
+                label = "פיצוי כיפוף",
                 valueText = String.format(Locale.US, "%.0f ms", calibration.tuckCompensationMs),
                 onMinus = { onAdjustTuckMs(-5f) },
                 onPlus = { onAdjustTuckMs(+5f) },
@@ -103,7 +103,7 @@ fun CalibrateScreen(
 
         item {
             CalibrationStepperCard(
-                label = "RED LOAD",
+                label = "סף עומס אדום",
                 valueText = String.format(Locale.US, "%.0f", calibration.redZoneLoadThreshold),
                 onMinus = { onAdjustRedLoad(-50f) },
                 onPlus = { onAdjustRedLoad(+50f) },
@@ -118,12 +118,12 @@ fun CalibrateScreen(
                     .height(44.dp),
                 colors = ChipDefaults.chipColors(
                     backgroundColor = JumpLabPalette.CourtOrange,
-                    contentColor = JumpLabPalette.PureBlack,
+                    contentColor = JumpLabPalette.OnAccent,
                 ),
                 label = {
                     Text(
-                        text = "EXPORT ALL CSV",
-                        color = JumpLabPalette.PureBlack,
+                        text = "ייצא הכל CSV",
+                        color = JumpLabPalette.OnAccent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
@@ -140,11 +140,11 @@ fun CalibrateScreen(
                     .height(42.dp),
                 colors = ChipDefaults.chipColors(
                     backgroundColor = JumpLabPalette.SurfaceElevated,
-                    contentColor = JumpLabPalette.MutedSilver,
+                    contentColor = JumpLabPalette.CrispWhite,
                 ),
                 label = {
                     Text(
-                        text = "RESET DEFAULTS",
+                        text = "איפוס ברירת מחדל",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -218,7 +218,7 @@ private fun CalibrationStepperCard(
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
                 backgroundColor = JumpLabPalette.CourtOrange,
-                contentColor = JumpLabPalette.PureBlack,
+                contentColor = JumpLabPalette.OnAccent,
             ),
         ) {
             Text(text = "+", fontSize = 18.sp, fontWeight = FontWeight.Black)

@@ -1,12 +1,12 @@
 package com.jumplab.dsp
 
-/** Categories of jump biomechanics & technique coaching. */
+/** Categories of jump biomechanics & technique coaching (Hebrew labels). */
 enum class TipCategory(val label: String) {
-    MOMENTUM("MOMENTUM"),
-    ARM_SWING("ARM SWING"),
-    TAKEOFF("TAKEOFF"),
-    LANDING("LANDING"),
-    RECOVERY("RECOVERY"),
+    MOMENTUM("תנופה"),
+    ARM_SWING("הנפת ידיים"),
+    TAKEOFF("המראה"),
+    LANDING("נחיתה"),
+    RECOVERY("התאוששות"),
 }
 
 /**
@@ -28,8 +28,9 @@ data class CoachingCue(
  * Pure-Kotlin biomechanical jump coach.
  *
  * Evaluates live jump telemetry ([JumpResult], [LoadUpdate], session best & jump count) to produce
- * immediate, data-driven technique cues, and provides a curated offline library of vertical-jump
- * mechanics tips (penultimate step momentum, arm-swing drive, triple extension, asphalt landing).
+ * immediate, data-driven technique cues in Hebrew, and provides a curated offline library of
+ * vertical-jump mechanics tips (penultimate step momentum, arm-swing drive, triple extension,
+ * asphalt landing absorption).
  */
 object JumpCoach {
 
@@ -46,9 +47,9 @@ object JumpCoach {
         if (load.zone == LoadZone.RED) {
             return CoachingCue(
                 category = TipCategory.RECOVERY,
-                shortCue = "HIGH LOAD • REST",
-                title = "Asphalt Red Zone",
-                detail = "Tendon load is high. Rest 2-3 min or switch to low-impact footwork.",
+                shortCue = "עומס גבוה • נוח",
+                title = "אזור עומס אדום",
+                detail = "עומס הגידים באספלט גבוה. נוח 2-3 דקות או עבור לתרגילי רגליים קלים.",
                 isWarning = true,
             )
         }
@@ -57,9 +58,9 @@ object JumpCoach {
         if (jump.peakLandingG >= 6.5f) {
             return CoachingCue(
                 category = TipCategory.LANDING,
-                shortCue = "SOFTEN LANDING",
-                title = "Absorb Impact",
-                detail = "Landing peaked at ${"%.1f".format(jump.peakLandingG)}G. Land on balls of feet and bend knees/hips quietly.",
+                shortCue = "רכך נחיתה",
+                title = "בלום את הזעזוע",
+                detail = "נחיתה חזקה (${"%.1f".format(jump.peakLandingG)}G). נחת על כריות כף הרגל וכופף ברכיים ואגן.",
                 isWarning = true,
             )
         }
@@ -68,9 +69,9 @@ object JumpCoach {
         if (jumpCount >= 3 && sessionBestCm > 0f && jump.heightCm < sessionBestCm * 0.88f) {
             return CoachingCue(
                 category = TipCategory.RECOVERY,
-                shortCue = "REST 60-90s",
-                title = "Power Drop Detected",
-                detail = "Jump dropped >12% below session PR. Take 60-90s full rest before max-effort reps.",
+                shortCue = "נוח 60-90 שנ'",
+                title = "זוהתה ירידת כוח",
+                detail = "הקפיצה ירדה ביותר מ-12% מהשיא. קח מנוחה של 60-90 שניות לפני הניסיון הבא.",
             )
         }
 
@@ -79,16 +80,16 @@ object JumpCoach {
             return if (jump.mode == DetectionMode.FREE_APPROACH) {
                 CoachingCue(
                     category = TipCategory.MOMENTUM,
-                    shortCue = "HARDER PENULTIMATE",
-                    title = "Convert Approach Speed",
-                    detail = "Push-off was ${"%.1f".format(jump.peakTakeoffG)}G. Lengthen your penultimate step and punch the block foot down.",
+                    shortCue = "צעד אחרון ארוך",
+                    title = "נצל תנופת ריצה",
+                    detail = "דחיפה של ${"%.1f".format(jump.peakTakeoffG)}G. הארך את הצעד הלפני-אחרון ובלום חזק לתוך הקרקע.",
                 )
             } else {
                 CoachingCue(
                     category = TipCategory.TAKEOFF,
-                    shortCue = "SNAP HIPS FASTER",
-                    title = "Faster Dip & Drive",
-                    detail = "Push-off was ${"%.1f".format(jump.peakTakeoffG)}G. Drop quickly into a quarter-squat and explode upward with zero pause.",
+                    shortCue = "פרוץ מהר יותר",
+                    title = "ירידה וזינוק חדים",
+                    detail = "דחיפה של ${"%.1f".format(jump.peakTakeoffG)}G. רד מהר לרבע סקוואט וזנק מיד למעלה ללא עצירה.",
                 )
             }
         }
@@ -97,9 +98,9 @@ object JumpCoach {
         if (jump.mode == DetectionMode.FREE_APPROACH && jump.peakTakeoffG < 2.35f) {
             return CoachingCue(
                 category = TipCategory.ARM_SWING,
-                shortCue = "DRIVE ARMS UP",
-                title = "Aggressive Arm Swing",
-                detail = "Swing both arms back on the penultimate step, then whip them skyward as your hips extend.",
+                shortCue = "הנף ידיים חזק",
+                title = "הנפת ידיים לתנופה",
+                detail = "קח את שתי הידיים אחורה בצעד הלפני-אחרון והנף אותן בעוצמה למעלה בזינוק.",
             )
         }
 
@@ -107,9 +108,9 @@ object JumpCoach {
         if (jump.confidenceScore < 0.65f) {
             return CoachingCue(
                 category = TipCategory.LANDING,
-                shortCue = "LAND TALL",
-                title = "Avoid Early Leg Tuck",
-                detail = "Keep legs extended until touchdown for accurate flight height and balanced landings.",
+                shortCue = "נחת זקוף",
+                title = "הימנע מקיפול רגליים",
+                detail = "שמור על רגליים ישרות עד רגע המגע בקרקע למדידה מדויקת ונחיתה מאוזנת.",
             )
         }
 
@@ -117,9 +118,9 @@ object JumpCoach {
         if (load.zone == LoadZone.YELLOW) {
             return CoachingCue(
                 category = TipCategory.LANDING,
-                shortCue = "STAY SPRINGY",
-                title = "Yellow Load Zone",
-                detail = "Asphalt load is building. Prioritize soft, springy landings and quality reps.",
+                shortCue = "נחיתה קפיצית",
+                title = "עומס צהוב עולה",
+                detail = "העומס באספלט מצטבר. התמקד בנחיתות שקטות ורכות ובאיכות קפיצה.",
             )
         }
 
@@ -127,16 +128,16 @@ object JumpCoach {
         return if (jump.mode == DetectionMode.FREE_APPROACH) {
             CoachingCue(
                 category = TipCategory.MOMENTUM,
-                shortCue = "GREAT MOMENTUM!",
-                title = "Clean Momentum Transfer",
-                detail = "Strong ${"%.1f".format(jump.peakTakeoffG)}G takeoff and controlled ${"%.1f".format(jump.peakLandingG)}G landing. Keep that rhythm.",
+                shortCue = "תנופה מעולה!",
+                title = "המרת תנופה נקייה",
+                detail = "דחיפה חזקה (${"%.1f".format(jump.peakTakeoffG)}G) ונחיתה מבוקרת (${"%.1f".format(jump.peakLandingG)}G). שמור על הקצב.",
             )
         } else {
             CoachingCue(
                 category = TipCategory.TAKEOFF,
-                shortCue = "EXPLOSIVE PUSH!",
-                title = "Strong Triple Extension",
-                detail = "Clean ${"%.1f".format(jump.peakTakeoffG)}G drive. Keep ankles, knees, and hips snapping together.",
+                shortCue = "דחיפה נפיצה!",
+                title = "פשיטה משולשת חזקה",
+                detail = "זינוק נקי (${"%.1f".format(jump.peakTakeoffG)}G). המשך לדחוף חזק דרך האגן, הברכיים והקרסוליים.",
             )
         }
     }
@@ -154,79 +155,79 @@ object JumpCoach {
         if (jumpCount <= 0) {
             return CoachingCue(
                 category = TipCategory.MOMENTUM,
-                shortCue = "START WITH CMJ",
-                title = "Baseline Your Vertical",
-                detail = "Run 3-5 strict CMJ jumps first to measure raw leg power, then compare with Dunk/Free arm-swing.",
+                shortCue = "התחל ב-CMJ",
+                title = "מדוד בסיס קפיצה",
+                detail = "בצע 3-5 קפיצות CMJ (ידיים על מותניים) למדידת כוח רגליים, ואז השווה לדאנק/חופשי.",
             )
         }
         if (redZoneThreshold > 0f && totalAsphaltLoad >= redZoneThreshold * 0.85f) {
             return CoachingCue(
                 category = TipCategory.RECOVERY,
-                shortCue = "DELOAD TODAY",
-                title = "High Recent Asphalt Load",
-                detail = "Your last session hit ${"%.0f".format(totalAsphaltLoad)} load. Warm up calves/patellar tendons and cap max jumps.",
+                shortCue = "הורד עומס היום",
+                title = "עומס אספלט גבוה לאחרונה",
+                detail = "באימון האחרון צברת ${"%.0f".format(totalAsphaltLoad)} עומס. חמם היטב תאומים וברכיים והגבל קפיצות שיא.",
                 isWarning = true,
             )
         }
         if (bestJumpCm > 0f && avgJumpCm < bestJumpCm * 0.86f && jumpCount >= 4) {
             return CoachingCue(
                 category = TipCategory.RECOVERY,
-                shortCue = "LONGER REST",
-                title = "Consistency Gap",
-                detail = "Avg (${"%.1f".format(avgJumpCm)}cm) trailed PR (${"%.1f".format(bestJumpCm)}cm). Rest 60-90s between max attempts.",
+                shortCue = "מנוחה ארוכה יותר",
+                title = "פער בין ממוצע לשיא",
+                detail = "הממוצע (${"%.1f".format(avgJumpCm)} ס\"מ) נמוך מהשיא (${"%.1f".format(bestJumpCm)}). נוח 60-90 שנ' בין קפיצות.",
             )
         }
         return CoachingCue(
             category = TipCategory.ARM_SWING,
-            shortCue = "CHAIN MOMENTUM",
-            title = "Unlock +5-10 cm",
-            detail = "Pair a long, low penultimate step with a fast double-arm whip to add approach height above your CMJ.",
+            shortCue = "חבר תנופה",
+            title = "תוספת של 5-10 ס\"מ",
+            detail = "שלב צעד לפני-אחרון ארוך ונמוך עם הנפת ידיים מהירה כדי להוסיף גובה מעל ה-CMJ שלך.",
         )
     }
 
-    /** Curated offline technique library browseable anytime on the watch. */
+    /** Curated offline technique library browseable anytime on the watch (Hebrew). */
     val techniqueLibrary: List<CoachingCue> = listOf(
         CoachingCue(
             category = TipCategory.MOMENTUM,
-            shortCue = "PENULTIMATE STEP",
-            title = "Long Penultimate Step",
-            detail = "Take a long, low second-to-last stride to drop your hips while carrying horizontal speed into the plant.",
+            shortCue = "צעד לפני-אחרון",
+            title = "צעד Penultimate ארוך",
+            detail = "קח צעד לפני-אחרון ארוך ונמוך כדי להוריד את האגן תוך שמירה על מהירות קדימה לתוך הבלימה.",
         ),
         CoachingCue(
             category = TipCategory.MOMENTUM,
-            shortCue = "BLOCK & CONVERT",
-            title = "Punch The Block Foot",
-            detail = "Plant your final foot slightly ahead of your hips with a stiff ankle to convert forward speed straight up.",
+            shortCue = "בלימה והמרה",
+            title = "נעץ את רגל הבלימה",
+            detail = "הנח את הרגל האחרונה מעט לפני האגן עם קרסול יציב כדי להמיר את המהירות קדימה לגובה.",
         ),
         CoachingCue(
             category = TipCategory.ARM_SWING,
-            shortCue = "DOUBLE ARM WHIP",
-            title = "Time The Arm Swing",
-            detail = "Swing arms behind your hips during the penultimate step, then whip them forcefully upward as you push off.",
+            shortCue = "הנפת ידיים כפולה",
+            title = "תזמון הנפת הידיים",
+            detail = "משוך את הידיים אחורה בצעד הלפני-אחרון, והנף אותן בעוצמה למעלה בדיוק עם פשיטת האגן.",
         ),
         CoachingCue(
             category = TipCategory.TAKEOFF,
-            shortCue = "NO BOTTOM PAUSE",
-            title = "Use Stretch-Shortening",
-            detail = "In CMJ, reverse from dip to jump immediately. Pausing at the bottom leaks elastic tendon energy.",
+            shortCue = "בלי עצירה למטה",
+            title = "ניצול אפקט הקפיץ",
+            detail = "בקפיצת CMJ, עבור מיד מהירידה לזינוק. עצירה בתחתית מבזבזת אנרגיה אלסטית של הגידים.",
         ),
         CoachingCue(
             category = TipCategory.TAKEOFF,
-            shortCue = "TRIPLE EXTENSION",
-            title = "Full Triple Extension",
-            detail = "Extend hips, knees, and ankles completely through the toes before leaving the asphalt.",
+            shortCue = "פשיטה משולשת",
+            title = "פשיטה מלאה עד הבהונות",
+            detail = "פשוט את האגן, הברכיים והקרסוליים עד קצה הבהונות לפני הניתוק מהאספלט.",
         ),
         CoachingCue(
             category = TipCategory.LANDING,
-            shortCue = "QUIET LANDING",
-            title = "Protect Knees On Asphalt",
-            detail = "Touch down forefoot-first and sink into hips. Quiet landings cut peak G-force and patellar tendon load.",
+            shortCue = "נחיתה שקטה",
+            title = "שמור על הברכיים באספלט",
+            detail = "נחת קודם על כריות כף הרגל ושקע לאגן. נחיתה שקטה מפחיתה דרמטית את עומס הגידים.",
         ),
         CoachingCue(
             category = TipCategory.RECOVERY,
-            shortCue = "QUALITY OVER VOLUME",
-            title = "Rest 60-90s For Max Vert",
-            detail = "Vertical power uses the ATP-PC system. Rest 60-90s between max jumps to train peak explosiveness.",
+            shortCue = "איכות מעל כמות",
+            title = "נוח 60-90 שנ' לקפיצת שיא",
+            detail = "כוח מתפרץ מבוסס על מערכת ATP-PC. מנוחה מלאה בין חזרות בונה קפיצה גבוהה יותר.",
         ),
     )
 }
