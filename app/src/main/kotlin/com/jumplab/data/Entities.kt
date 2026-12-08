@@ -65,7 +65,7 @@ data class JumpEventEntity(
 data class UserCalibrationEntity(
     @PrimaryKey
     val id: Int = SINGLETON_ID,
-    val targetDunkJumpCm: Float = 75.0f,
+    val targetDunkJumpCm: Float = 92.0f,
     val strictCalibrationFactor: Float = 1.0f,
     val freeApproachCalibrationFactor: Float = 1.0f,
     val redZoneLoadThreshold: Float = 600.0f,

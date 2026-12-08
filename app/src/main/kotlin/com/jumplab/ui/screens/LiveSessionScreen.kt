@@ -235,6 +235,18 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
             )
         }
 
+        if (snapshot.jumpCount > 0) {
+            val reach = com.jumplab.dsp.ReachMilestones.evaluate(snapshot.lastJumpCm)
+            Text(
+                text = reach.nextMilestoneSummary(),
+                color = JumpLabPalette.CourtOrange,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
         snapshot.lastCoachingCue?.let { cue ->
             Text(
                 text = cue.shortCue,
@@ -243,7 +255,7 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
                 fontWeight = FontWeight.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 1.dp),
             )
         }
     }

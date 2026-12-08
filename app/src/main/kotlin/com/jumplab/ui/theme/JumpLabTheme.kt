@@ -17,12 +17,14 @@ import com.jumplab.dsp.LoadZone
  * - Accents: Saddle Caramel (`#8B4513`) & Burnt Terracotta (`#B84A27`)
  */
 object JumpLabPalette {
-    // Background & Surfaces (Warm Cream family)
-    val PureBlack = Color(0xFFFAF3E0)         // Warm Oat Cream canvas
-    val SurfaceDark = Color(0xFFEFE4CE)       // Soft Travertine card surface
-    val SurfaceElevated = Color(0xFFE3D4B9)   // Warm Latte elevated chip / button
-    val AccentTintCard = Color(0xFFEADBC2)    // Highlighted card surface
-    val WarningTintCard = Color(0xFFF3DDD6)   // Soft Terracotta warning surface
+    // Background & Surfaces (Warm Cream Material 3 tonal ladder)
+    val PureBlack = Color(0xFFFAF3E0)         // surface / Warm Oat Cream canvas
+    val SurfaceLow = Color(0xFFF4EBD7)        // surfaceContainerLow
+    val SurfaceDark = Color(0xFFEFE4CE)       // surfaceContainer (Soft Travertine)
+    val SurfaceElevated = Color(0xFFE3D4B9)   // surfaceContainerHigh (Warm Latte)
+    val OutlineVariant = Color(0xFFD6C3A5)    // M3 subtle 1dp card outline
+    val AccentTintCard = Color(0xFFEADBC2)    // M3 secondaryContainer highlight
+    val WarningTintCard = Color(0xFFF3DDD6)   // M3 errorContainer tint
 
     // Text & Browns (Espresso & Mocha family)
     val CrispWhite = Color(0xFF2B1D0C)        // Deep Espresso Brown primary text

@@ -1,15 +1,20 @@
 package com.jumplab.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -18,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Text
+import com.jumplab.dsp.ReachMilestones
 import com.jumplab.dsp.TrainingMode
 import com.jumplab.sensor.SessionRunState
 import com.jumplab.sensor.shortLabel
@@ -25,6 +31,9 @@ import com.jumplab.ui.components.RotaryWatchListScaffold
 import com.jumplab.ui.theme.JumpLabPalette
 import java.util.Locale
 
+/**
+ * Material 3 Expressive Home screen in Hebrew (RTL) with Espresso Brown on Warm Oat Cream.
+ */
 @Composable
 fun HomeScreen(
     allTimeBestCm: Float,
@@ -37,13 +46,16 @@ fun HomeScreen(
     onOpenCoachTips: () -> Unit,
     onOpenCalibrate: () -> Unit,
 ) {
+    val reach = ReachMilestones.evaluate(allTimeBestCm)
+
     RotaryWatchListScaffold {
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 2.dp),
+                    .padding(bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
                     text = "ג׳אמפ-לאב",
@@ -52,92 +64,121 @@ fun HomeScreen(
                     fontWeight = FontWeight.Black,
                     maxLines = 1,
                 )
-                val prText = if (allTimeBestCm > 0f) {
-                    String.format(Locale.US, "שיא %.1f / יעד %.0f ס\"מ", allTimeBestCm, targetDunkCm)
-                } else {
-                    String.format(Locale.US, "יעד דאנק %.0f ס\"מ", targetDunkCm)
+                // Material 3 Tonal Status Pill
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(JumpLabPalette.SurfaceDark)
+                        .border(1.dp, JumpLabPalette.OutlineVariant, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    val badgeText = if (allTimeBestCm > 0f) {
+                        String.format(Locale.US, "שיא %.1f ס\"מ • %s", allTimeBestCm, reach.nextMilestoneSummary())
+                    } else {
+                        String.format(Locale.US, "גובה 1.73 • יעד %.0f ס\"מ", targetDunkCm)
+                    }
+                    Text(
+                        text = badgeText,
+                        color = JumpLabPalette.PrCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = prText,
-                    color = JumpLabPalette.PrCyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
             }
         }
 
         if (activeRunState != SessionRunState.IDLE) {
             item {
-                ModeActionChip(
+                M3ModeCard(
                     title = "פעיל • ${activeMode.shortLabel()}",
                     subtitle = if (activeRunState == SessionRunState.PAUSED) "לחץ להמשך" else "מקליט 200Hz",
-                    accent = JumpLabPalette.ZoneGreen,
-                    background = JumpLabPalette.AccentTintCard,
+                    containerColor = JumpLabPalette.ZoneGreen,
+                    titleColor = JumpLabPalette.OnAccent,
+                    subtitleColor = JumpLabPalette.OnAccent.copy(alpha = 0.85f),
+                    filled = true,
                     onClick = onResumeActive,
                 )
             }
         }
 
+        // Primary Filled M3 CTA
         item {
-            ModeActionChip(
+            M3ModeCard(
                 title = "קפיצת CMJ",
                 subtitle = "בדיקה נקייה • ידיים על מותניים",
-                accent = JumpLabPalette.CourtOrange,
+                containerColor = JumpLabPalette.CourtOrange,
+                titleColor = JumpLabPalette.OnAccent,
+                subtitleColor = JumpLabPalette.OnAccent.copy(alpha = 0.85f),
+                filled = true,
                 onClick = { onStartMode(TrainingMode.CMJ_TEST) },
             )
         }
 
+        // Filled Tonal M3 Cards with subtle 1dp OutlineVariant
         item {
-            ModeActionChip(
+            M3ModeCard(
                 title = "דאנק / חופשי",
                 subtitle = "ריצה ותנופת ידיים",
-                accent = JumpLabPalette.CourtOrangeBright,
+                containerColor = JumpLabPalette.AccentTintCard,
+                titleColor = JumpLabPalette.CrispWhite,
+                subtitleColor = JumpLabPalette.MutedSilver,
                 onClick = { onStartMode(TrainingMode.DUNK_FREE) },
             )
         }
 
         item {
-            ModeActionChip(
-                title = "תנועה צידית",
-                subtitle = "חיתוכי הגנה וזריזות",
-                accent = JumpLabPalette.PrCyan,
-                onClick = { onStartMode(TrainingMode.LATERAL) },
-            )
-        }
-
-        item {
-            ModeActionChip(
-                title = "הקלטת 200Hz",
-                subtitle = "שמירת CSV גולמי לכיול",
-                accent = JumpLabPalette.ZoneYellow,
-                onClick = { onStartMode(TrainingMode.RAW_LOGGER) },
-            )
-        }
-
-        item {
-            ModeActionChip(
-                title = "טיפים לאימון",
-                subtitle = "תנופה, הנפת ידיים וטכניקה",
-                accent = JumpLabPalette.ZoneGreen,
-                onClick = onOpenCoachTips,
-            )
-        }
-
-        item {
-            ModeActionChip(
-                title = "היסטוריה ושיאים",
-                subtitle = "אימונים והתקדמות לדאנק",
-                accent = JumpLabPalette.CrispWhite,
+            M3ModeCard(
+                title = "היסטוריה ומרחק לסל",
+                subtitle = "רשת • קרש • הטבעה (1.73 מ')",
+                containerColor = JumpLabPalette.SurfaceDark,
+                titleColor = JumpLabPalette.PrCyan,
+                subtitleColor = JumpLabPalette.MutedSilver,
                 onClick = onOpenHistory,
             )
         }
 
         item {
-            ModeActionChip(
+            M3ModeCard(
+                title = "טיפים לאימון",
+                subtitle = "תנופה, הנפת ידיים וטכניקה",
+                containerColor = JumpLabPalette.SurfaceDark,
+                titleColor = JumpLabPalette.ZoneGreen,
+                subtitleColor = JumpLabPalette.MutedSilver,
+                onClick = onOpenCoachTips,
+            )
+        }
+
+        item {
+            M3ModeCard(
+                title = "תנועה צידית",
+                subtitle = "חיתוכי הגנה וזריזות",
+                containerColor = JumpLabPalette.SurfaceLow,
+                titleColor = JumpLabPalette.CrispWhite,
+                subtitleColor = JumpLabPalette.MutedSilver,
+                onClick = { onStartMode(TrainingMode.LATERAL) },
+            )
+        }
+
+        item {
+            M3ModeCard(
+                title = "הקלטת 200Hz",
+                subtitle = "שמירת CSV גולמי לכיול",
+                containerColor = JumpLabPalette.SurfaceLow,
+                titleColor = JumpLabPalette.ZoneYellow,
+                subtitleColor = JumpLabPalette.MutedSilver,
+                onClick = { onStartMode(TrainingMode.RAW_LOGGER) },
+            )
+        }
+
+        item {
+            M3ModeCard(
                 title = "כיול והגדרות",
                 subtitle = "פקטורים וייצוא CSV",
-                accent = JumpLabPalette.MutedSilver,
+                containerColor = JumpLabPalette.SurfaceLow,
+                titleColor = JumpLabPalette.MutedSilver,
+                subtitleColor = JumpLabPalette.DimGrey,
                 onClick = onOpenCalibrate,
             )
         }
@@ -145,22 +186,33 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ModeActionChip(
+private fun M3ModeCard(
     title: String,
     subtitle: String,
-    accent: Color,
-    background: Color = JumpLabPalette.SurfaceDark,
+    containerColor: Color,
+    titleColor: Color,
+    subtitleColor: Color,
+    filled: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(26.dp)
     Chip(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp),
-        shape = RoundedCornerShape(24.dp),
+            .height(52.dp),
+        shape = shape,
+        border = if (filled) {
+            ChipDefaults.chipBorder()
+        } else {
+            ChipDefaults.outlinedChipBorder(
+                borderColor = JumpLabPalette.OutlineVariant,
+                borderWidth = 1.dp,
+            )
+        },
         colors = ChipDefaults.chipColors(
-            backgroundColor = background,
-            contentColor = JumpLabPalette.CrispWhite,
+            backgroundColor = containerColor,
+            contentColor = titleColor,
         ),
         label = {
             Row(
@@ -170,9 +222,9 @@ private fun ModeActionChip(
             ) {
                 Text(
                     text = title,
-                    color = accent,
+                    color = titleColor,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -181,8 +233,8 @@ private fun ModeActionChip(
         secondaryLabel = {
             Text(
                 text = subtitle,
-                color = JumpLabPalette.MutedSilver,
-                fontSize = 11.sp,
+                color = subtitleColor,
+                fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

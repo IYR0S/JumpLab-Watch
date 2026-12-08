@@ -56,15 +56,16 @@ fun HistoryScreen(
             )
         }
 
-        // All-Time PR vs. Target Dunk Goal Progress Card
+        // Material 3 Hoop Reach Milestones Card (1.73m Barefoot -> 228cm Standing Reach in shoes)
         item {
+            val reach = com.jumplab.dsp.ReachMilestones.evaluate(allTimeBestCm)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(JumpLabPalette.SurfaceDark)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -82,7 +83,7 @@ fun HistoryScreen(
                         maxLines = 1,
                     )
                     Text(
-                        text = String.format(Locale.US, "יעד %.0f (%d%%)", targetDunkCm, pct),
+                        text = "גובה 1.73 מ'",
                         color = JumpLabPalette.MutedSilver,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -90,27 +91,29 @@ fun HistoryScreen(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(JumpLabPalette.SurfaceElevated),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.coerceAtLeast(if (allTimeBestCm > 0f) 0.04f else 0f))
-                            .height(8.dp)
-                            .background(
-                                if (progress >= 1f) JumpLabPalette.ZoneGreen else JumpLabPalette.CourtOrange,
-                            ),
-                    )
-                }
+                ReachMilestoneRow(
+                    label = "מגע ברשת",
+                    gapCm = reach.netGapCm,
+                    progress = reach.netProgress,
+                    reached = reach.reachedNet,
+                )
+                ReachMilestoneRow(
+                    label = "מגע בקרש",
+                    gapCm = reach.backboardGapCm,
+                    progress = reach.backboardProgress,
+                    reached = reach.reachedBackboard,
+                )
+                ReachMilestoneRow(
+                    label = "הטבעה",
+                    gapCm = reach.dunkGapCm,
+                    progress = reach.dunkProgress,
+                    reached = reach.reachedDunk,
+                )
 
                 Text(
                     text = "$totalLifetimeJumps קפיצות • ${sessions.size} אימונים",
                     color = JumpLabPalette.DimGrey,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     maxLines = 1,
                 )
             }
@@ -402,6 +405,51 @@ private fun JumpBreakdownRow(index: Int, jump: JumpEventEntity) {
             fontSize = 10.sp,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun ReachMilestoneRow(
+    label: String,
+    gapCm: Float,
+    progress: Float,
+    reached: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                color = JumpLabPalette.CrispWhite,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                text = if (reached) "הושג ✓" else String.format(Locale.US, "עוד %.0f ס\"מ", gapCm),
+                color = if (reached) JumpLabPalette.ZoneGreen else JumpLabPalette.PrCyan,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(JumpLabPalette.SurfaceElevated),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceAtLeast(if (progress > 0f) 0.05f else 0f))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(if (reached) JumpLabPalette.ZoneGreen else JumpLabPalette.CourtOrange),
+            )
+        }
     }
 }
 
