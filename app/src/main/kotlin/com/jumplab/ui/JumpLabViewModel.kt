@@ -36,6 +36,23 @@ class JumpLabViewModel(application: Application) : AndroidViewModel(application)
     val allTimeBestCm: StateFlow<Float> = repository.allTimeBestJumpCm
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
 
+    val standingBestCm: StateFlow<Float> = repository.standingBestJumpCm
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
+
+    val oneFootBestCm: StateFlow<Float> = repository.oneFootBestJumpCm
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
+
+    val twoFootBestCm: StateFlow<Float> = repository.twoFootBestJumpCm
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
+
+    private val sevenDaysAgoMs: Long = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000L
+
+    val weeklyAsphaltLoad: StateFlow<Float> = repository.observeWeeklyAsphaltLoad(sevenDaysAgoMs)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
+
+    val weeklyJumpCount: StateFlow<Int> = repository.observeWeeklyJumpCount(sevenDaysAgoMs)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val totalLifetimeJumps: StateFlow<Int> = repository.totalLifetimeJumps
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 

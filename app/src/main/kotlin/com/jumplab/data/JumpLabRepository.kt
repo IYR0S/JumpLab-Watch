@@ -15,6 +15,16 @@ class JumpLabRepository(private val dao: JumpLabDao) {
 
     val allTimeBestJumpCm: Flow<Float> = dao.observeAllTimeBestJumpCm()
 
+    val standingBestJumpCm: Flow<Float> = dao.observeBestJumpByType("STANDING")
+    val oneFootBestJumpCm: Flow<Float> = dao.observeBestJumpByType("ONE_FOOT")
+    val twoFootBestJumpCm: Flow<Float> = dao.observeBestJumpByType("TWO_FOOT")
+
+    fun observeWeeklyAsphaltLoad(sinceMs: Long): Flow<Float> = dao.observeWeeklyAsphaltLoad(sinceMs)
+    fun observeWeeklyJumpCount(sinceMs: Long): Flow<Int> = dao.observeWeeklyJumpCount(sinceMs)
+
+    suspend fun getBestStandingJumpCm(): Float = dao.getBestJumpByType("STANDING")
+    suspend fun getBestRunningJumpCm(): Float = dao.getBestRunningJumpCm()
+
     val totalLifetimeJumps: Flow<Int> = dao.observeTotalLifetimeJumps()
 
     val calibration: Flow<UserCalibrationEntity> =
@@ -65,6 +75,7 @@ class JumpLabRepository(private val dao: JumpLabDao) {
                 peakLandingG = jump.peakLandingG,
                 asphaltLoad = jump.asphaltLoadScore,
                 confidence = jump.confidenceScore,
+                jumpType = jump.jumpType.name,
             ),
         )
         val existing = dao.getSessionById(sessionId) ?: return

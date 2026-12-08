@@ -54,6 +54,21 @@ interface JumpLabDao {
     @Query("SELECT COALESCE(MAX(heightCm), 0.0) FROM jump_events")
     suspend fun getAllTimeBestJumpCm(): Float
 
+    @Query("SELECT COALESCE(MAX(heightCm), 0.0) FROM jump_events WHERE jumpType = :jumpType")
+    fun observeBestJumpByType(jumpType: String): Flow<Float>
+
+    @Query("SELECT COALESCE(MAX(heightCm), 0.0) FROM jump_events WHERE jumpType = :jumpType")
+    suspend fun getBestJumpByType(jumpType: String): Float
+
+    @Query("SELECT COALESCE(MAX(heightCm), 0.0) FROM jump_events WHERE jumpType IN ('ONE_FOOT', 'TWO_FOOT')")
+    suspend fun getBestRunningJumpCm(): Float
+
+    @Query("SELECT COALESCE(SUM(asphaltLoad), 0.0) FROM jump_events WHERE timestampMs >= :sinceMs")
+    fun observeWeeklyAsphaltLoad(sinceMs: Long): Flow<Float>
+
+    @Query("SELECT COUNT(*) FROM jump_events WHERE timestampMs >= :sinceMs")
+    fun observeWeeklyJumpCount(sinceMs: Long): Flow<Int>
+
     @Query("SELECT COUNT(*) FROM jump_events")
     fun observeTotalLifetimeJumps(): Flow<Int>
 

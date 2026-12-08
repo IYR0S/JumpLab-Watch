@@ -19,10 +19,13 @@ import com.jumplab.data.JumpLabRepository
 import com.jumplab.dsp.CoachingCue
 import com.jumplab.dsp.CutEvent
 import com.jumplab.dsp.EngineEvent
+import com.jumplab.dsp.HapticTrigger
 import com.jumplab.dsp.ImuSample
+import com.jumplab.dsp.JumpAnalyticsSummary
 import com.jumplab.dsp.JumpLabEngine
 import com.jumplab.dsp.JumpResult
 import com.jumplab.dsp.JumpState
+import com.jumplab.dsp.JumpType
 import com.jumplab.dsp.LoadZone
 import com.jumplab.dsp.TrainingMode
 import com.jumplab.ui.MainActivity
@@ -50,12 +53,18 @@ data class LiveSessionSnapshot(
     val lastFlightMs: Float = 0f,
     val lastPeakLandingG: Float = 0f,
     val lastConfidence: Float = 0f,
+    val lastJumpType: JumpType = JumpType.STANDING,
     val sessionBestCm: Float = 0f,
     val avgJumpCm: Float = 0f,
     val allTimeBestCm: Float = 0f,
     val jumpCount: Int = 0,
     val isLastJumpPr: Boolean = false,
     val lastCoachingCue: CoachingCue? = null,
+    val lastAnalytics: JumpAnalyticsSummary? = null,
+    val recommendedRestSec: Int = 75,
+    val looseStrapWarning: Boolean = false,
+    val cnsFatigueWarning: Boolean = false,
+    val virtualReachGauge: String = "",
     // Asphalt Tendon Load
     val totalAsphaltLoad: Float = 0f,
     val redZoneThreshold: Float = 600f,
@@ -147,6 +156,8 @@ class SessionForegroundService : LifecycleService() {
         lifecycleScope.launch(Dispatchers.IO) {
             val cal = repository.getOrCreateCalibration()
             val allTimePr = repository.getAllTimeBestJumpCm()
+            val standingPr = repository.getBestStandingJumpCm()
+            val runningPr = repository.getBestRunningJumpCm()
             val sessionId = repository.startSession(mode = mode, startTimeWallMs = nowWallMs)
             activeSessionId = sessionId
 
@@ -154,6 +165,8 @@ class SessionForegroundService : LifecycleService() {
                 mode = mode,
                 calibration = cal.toEngineCalibration(),
                 allTimeBestCm = allTimePr,
+                standingBestCm = standingPr,
+                runningBestCm = runningPr,
             )
             engine = newEngine
 
@@ -273,14 +286,17 @@ class SessionForegroundService : LifecycleService() {
     private fun handleJumpDetected(eng: JumpLabEngine, jumpEvent: EngineEvent.Jump) {
         val r: JumpResult = jumpEvent.result
         val load = jumpEvent.load
+        val analytics = jumpEvent.analytics
 
         // Distinct Haptic Feedback priority:
-        // 1) Red-zone joint fatigue threshold crossed -> strong double-pulse warning
-        // 2) New Session or All-Time PR -> triumphant double-bump pattern
+        // 1) Red-zone or CNS fatigue warning -> strong double-pulse warning
+        // 2) New PR (>= 1 cm) -> triumphant double-bump pattern
         // 3) Normal jump -> single crisp click
         when {
-            load.crossedIntoRed -> haptics.vibrateRedZoneAlert()
-            jumpEvent.isSessionBest || jumpEvent.isAllTimeBest -> haptics.vibrateNewPr()
+            analytics.hapticTrigger == HapticTrigger.FATIGUE_WARNING || load.crossedIntoRed ->
+                haptics.vibrateRedZoneAlert()
+            analytics.hapticTrigger == HapticTrigger.NEW_PR ->
+                haptics.vibrateNewPr()
             else -> haptics.vibrateJumpDetected()
         }
 
@@ -293,12 +309,18 @@ class SessionForegroundService : LifecycleService() {
                 lastFlightMs = r.flightTimeMs,
                 lastPeakLandingG = r.peakLandingG,
                 lastConfidence = r.confidenceScore,
+                lastJumpType = r.jumpType,
                 sessionBestCm = eng.sessionBestCm,
                 avgJumpCm = eng.averageJumpCm,
                 allTimeBestCm = newAllTime,
                 jumpCount = eng.jumpCount,
                 isLastJumpPr = jumpEvent.isSessionBest || jumpEvent.isAllTimeBest,
                 lastCoachingCue = jumpEvent.coachingCue,
+                lastAnalytics = analytics,
+                recommendedRestSec = analytics.recommendedRestSec,
+                looseStrapWarning = analytics.looseStrapSuspected,
+                cnsFatigueWarning = analytics.cnsFatigueDetected,
+                virtualReachGauge = analytics.targetLabel,
                 totalAsphaltLoad = load.totalLoad,
                 loadFractionOfRed = load.fractionOfRed,
                 loadZone = load.zone,

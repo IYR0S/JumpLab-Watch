@@ -37,18 +37,20 @@ fun HistoryScreen(
     allTimeBestCm: Float,
     targetDunkCm: Float,
     totalLifetimeJumps: Int,
+    standingBestCm: Float = 0f,
+    oneFootBestCm: Float = 0f,
+    twoFootBestCm: Float = 0f,
+    weeklyAsphaltLoad: Float = 0f,
+    weeklyJumpCount: Int = 0,
     sessions: List<WorkoutSessionEntity>,
     statusMessage: String?,
     onSelectSession: (Long) -> Unit,
     onExportAll: () -> Unit,
 ) {
-    val progress = if (targetDunkCm > 0f) (allTimeBestCm / targetDunkCm).coerceIn(0f, 1f) else 0f
-    val pct = (progress * 100f).toInt()
-
     RotaryWatchListScaffold {
         item {
             Text(
-                text = "היסטוריה ושיאים",
+                text = "היסטוריה ומרחק לסל",
                 color = JumpLabPalette.CourtOrange,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Black,
@@ -56,7 +58,7 @@ fun HistoryScreen(
             )
         }
 
-        // Material 3 Hoop Reach Milestones Card (1.73m Barefoot -> 228cm Standing Reach in shoes)
+        // Material 3 Hoop Reach Milestones Card (1.73m Barefoot -> 223cm Standing Reach)
         item {
             val reach = com.jumplab.dsp.ReachMilestones.evaluate(allTimeBestCm)
             Column(
@@ -83,28 +85,28 @@ fun HistoryScreen(
                         maxLines = 1,
                     )
                     Text(
-                        text = "גובה 1.73 מ'",
+                        text = "הושטה 223 ס\"מ",
                         color = JumpLabPalette.MutedSilver,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                     )
                 }
 
                 ReachMilestoneRow(
-                    label = "מגע ברשת",
+                    label = "מגע ברשת (262)",
                     gapCm = reach.netGapCm,
                     progress = reach.netProgress,
                     reached = reach.reachedNet,
                 )
                 ReachMilestoneRow(
-                    label = "מגע בקרש",
+                    label = "מגע בקרש (290)",
                     gapCm = reach.backboardGapCm,
                     progress = reach.backboardProgress,
                     reached = reach.reachedBackboard,
                 )
                 ReachMilestoneRow(
-                    label = "הטבעה",
+                    label = "טבעת / הטבעה",
                     gapCm = reach.dunkGapCm,
                     progress = reach.dunkProgress,
                     reached = reach.reachedDunk,
@@ -115,6 +117,77 @@ fun HistoryScreen(
                     color = JumpLabPalette.DimGrey,
                     fontSize = 9.sp,
                     maxLines = 1,
+                )
+            }
+        }
+
+        // Category PRs (STANDING / ONE_FOOT / TWO_FOOT) + Approach Efficiency Score + 7-Day Asphalt Load
+        item {
+            val runningBest = maxOf(oneFootBestCm, twoFootBestCm)
+            val eff = com.jumplab.dsp.JumpAnalytics.computeApproachEfficiency(standingBestCm, runningBest)
+            val weeklyHigh = weeklyAsphaltLoad >= com.jumplab.dsp.JumpAnalytics.WEEKLY_LOAD_WARNING_THRESHOLD ||
+                weeklyJumpCount >= com.jumplab.dsp.JumpAnalytics.WEEKLY_HIGH_INTENSITY_JUMPS_CAP
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (weeklyHigh) JumpLabPalette.WarningTintCard else JumpLabPalette.SurfaceDark)
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "שיאים לפי סוג קפיצה",
+                    color = JumpLabPalette.CourtOrange,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "מקום %.0f", standingBestCm),
+                        color = JumpLabPalette.CrispWhite,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = String.format(Locale.US, "2 רג' %.0f", twoFootBestCm),
+                        color = JumpLabPalette.PrCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = String.format(Locale.US, "רגל 1 %.0f", oneFootBestCm),
+                        color = JumpLabPalette.ZoneGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                if (eff != null) {
+                    Text(
+                        text = String.format(Locale.US, "יעילות הרצה: %+.0f%% (%s)", eff.efficiencyPct, eff.statusLabel),
+                        color = if (eff.isLowEfficiency) JumpLabPalette.ZoneRed else JumpLabPalette.ZoneGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Text(
+                    text = if (weeklyHigh) {
+                        "⚠ עומס שבועי גבוה ($weeklyJumpCount קפ') — שקול יום מנוחה"
+                    } else {
+                        String.format(Locale.US, "7 ימים: %d קפיצות • עומס %.0f", weeklyJumpCount, weeklyAsphaltLoad)
+                    },
+                    color = if (weeklyHigh) JumpLabPalette.ZoneRed else JumpLabPalette.MutedSilver,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
                 )
             }
         }

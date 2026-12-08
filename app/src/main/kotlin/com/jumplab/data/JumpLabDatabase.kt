@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         JumpEventEntity::class,
         UserCalibrationEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class JumpLabDatabase : RoomDatabase() {

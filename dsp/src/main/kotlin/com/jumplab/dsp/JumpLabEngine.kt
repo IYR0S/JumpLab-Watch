@@ -25,6 +25,20 @@ sealed interface EngineEvent {
         val isSessionBest: Boolean,
         val isAllTimeBest: Boolean,
         val coachingCue: CoachingCue = JumpCoach.analyzeJump(result, load, result.heightCm, jumpIndex),
+        val analytics: JumpAnalyticsSummary = JumpAnalyticsSummary(
+            jumpType = result.jumpType,
+            jumpHeightCm = result.heightCm,
+            totalReachCm = ReachMilestones.standingReachCm() + result.heightCm,
+            distanceToTargetCm = ReachMilestones.evaluate(result.heightCm).backboardGapCm,
+            targetLabel = JumpAnalytics.formatVirtualReachGauge(result.heightCm).first,
+            approachEfficiencyPct = null,
+            landingImpactG = result.peakLandingG,
+            recommendedRestSec = 60,
+            hapticTrigger = if (isAllTimeBest || isSessionBest) HapticTrigger.NEW_PR else HapticTrigger.NONE,
+            watchCoachTip = coachingCue.shortCue,
+            cnsFatigueDetected = false,
+            looseStrapSuspected = result.looseStrapSuspected,
+        ),
     ) : EngineEvent {
         override val timestampNs: Long get() = result.landingTimestampNs
     }
@@ -40,7 +54,7 @@ sealed interface EngineEvent {
 
 /**
  * Facade used by the sensor service: one shared Madgwick front-end feeding the detector for the
- * selected [TrainingMode], plus session aggregates and the asphalt-load tracker.
+ * selected [TrainingMode], plus session aggregates, CNS fatigue tracking, and asphalt-load tracker.
  *
  * Single-threaded: call [process] from one background thread.
  */
@@ -49,6 +63,8 @@ class JumpLabEngine(
     calibration: EngineCalibration = EngineCalibration(),
     /** Best jump ever stored for this mode (cm) — used to flag all-time PRs for haptics. */
     private var allTimeBestCm: Float = 0f,
+    private var standingBestCm: Float = 0f,
+    private var runningBestCm: Float = 0f,
 ) {
     private val frontEnd = WorldFrameEstimator()
 
@@ -68,12 +84,15 @@ class JumpLabEngine(
         private set
     var sessionBestCm: Float = 0f
         private set
+    private var consecutiveFatigueDrops: Int = 0
     private var heightSumCm = 0.0
     val averageJumpCm: Float get() = if (jumpCount == 0) 0f else (heightSumCm / jumpCount).toFloat()
 
     var lastJump: JumpResult? = null
         private set
     var lastCoachingCue: CoachingCue? = null
+        private set
+    var lastAnalytics: JumpAnalyticsSummary? = null
         private set
     var lastCut: CutEvent? = null
         private set
@@ -119,15 +138,80 @@ class JumpLabEngine(
     private fun onJump(r: JumpResult): EngineEvent.Jump {
         jumpCount++
         heightSumCm += r.heightCm
+        val prevSessionBest = sessionBestCm
+        val prevAllTimeBest = allTimeBestCm
+
+        // CNS Fatigue Rule: 3 consecutive jumps dropping >10% below daily session PR
+        if (prevSessionBest > 10f && r.heightCm < prevSessionBest * 0.90f) {
+            consecutiveFatigueDrops++
+        } else {
+            consecutiveFatigueDrops = 0
+        }
+        val cnsFatigue = consecutiveFatigueDrops >= 3
+
         val sessionBest = r.heightCm > sessionBestCm
         if (sessionBest) sessionBestCm = r.heightCm
         val allTime = r.heightCm > allTimeBestCm
         if (allTime) allTimeBestCm = r.heightCm
+
+        if (r.jumpType == JumpType.STANDING) {
+            if (r.heightCm > standingBestCm) standingBestCm = r.heightCm
+        } else {
+            if (r.heightCm > runningBestCm) runningBestCm = r.heightCm
+        }
+
         lastJump = r
         val load = impact.registerLoad(r.asphaltLoadScore)
-        val cue = JumpCoach.analyzeJump(r, load, sessionBestCm, jumpCount)
-        lastCoachingCue = cue
-        return EngineEvent.Jump(r, load, jumpCount, sessionBest, allTime, cue)
+        val baseCue = JumpCoach.analyzeJump(r, load, sessionBestCm, jumpCount)
+        val finalCue = when {
+            r.looseStrapSuspected -> CoachingCue(
+                category = TipCategory.LANDING,
+                shortCue = "⚠ הדק רצועה על היד",
+                title = "השעון רופף על פרק כף היד",
+                detail = "זוהו רעידות חזקות מהרצועה. הדק את השעון אצבע מעל עצם שורש כף היד.",
+                isWarning = true,
+            )
+            cnsFatigue -> CoachingCue(
+                category = TipCategory.RECOVERY,
+                shortCue = "עייפות CNS • סיים סט",
+                title = "3 ירידות רצופות >10%",
+                detail = "מערכת העצבים עייפה. מומלץ לסיים את הבלוק הפליאומטרי היום כדי להגן על הגידים.",
+                isWarning = true,
+            )
+            else -> baseCue
+        }
+        lastCoachingCue = finalCue
+
+        val refBest = maxOf(allTimeBestCm, sessionBestCm)
+        val restSec = JumpAnalytics.recommendedRestSeconds(r.heightCm, refBest)
+        val (gaugeText, targetGap) = JumpAnalytics.formatVirtualReachGauge(r.heightCm)
+        val eff = JumpAnalytics.computeApproachEfficiency(standingBestCm, runningBestCm)?.efficiencyPct
+        val significantPr = (prevAllTimeBest > 0f && r.heightCm >= prevAllTimeBest + 1.0f) ||
+            (prevSessionBest > 0f && r.heightCm >= prevSessionBest + 1.0f) ||
+            jumpCount == 1
+        val haptic = when {
+            load.crossedIntoRed || cnsFatigue -> HapticTrigger.FATIGUE_WARNING
+            significantPr && (sessionBest || allTime) -> HapticTrigger.NEW_PR
+            else -> HapticTrigger.NONE
+        }
+
+        val analytics = JumpAnalyticsSummary(
+            jumpType = r.jumpType,
+            jumpHeightCm = r.heightCm,
+            totalReachCm = ReachMilestones.standingReachCm() + r.heightCm,
+            distanceToTargetCm = targetGap,
+            targetLabel = gaugeText,
+            approachEfficiencyPct = eff,
+            landingImpactG = r.peakLandingG,
+            recommendedRestSec = restSec,
+            hapticTrigger = haptic,
+            watchCoachTip = finalCue.shortCue,
+            cnsFatigueDetected = cnsFatigue,
+            looseStrapSuspected = r.looseStrapSuspected,
+        )
+        lastAnalytics = analytics
+
+        return EngineEvent.Jump(r, load, jumpCount, sessionBest, allTime, finalCue, analytics)
     }
 }
 

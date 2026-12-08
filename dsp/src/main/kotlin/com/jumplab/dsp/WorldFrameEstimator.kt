@@ -20,6 +20,7 @@ data class WorldSample(
     val magnitude: Float,
     val gravity: Float,
     val gap: Boolean,
+    val gyroNormRadS: Float = 0f,
 ) {
     /** Vertical linear acceleration (gravity removed): `worldAz − g`. */
     val linearWorldAz: Float get() = wz - gravity
@@ -59,6 +60,7 @@ class WorldFrameEstimator(
         }
         madgwick.toWorld(s.ax, s.ay, s.az, world)
         val mag = sqrt(s.ax * s.ax + s.ay * s.ay + s.az * s.az)
+        val gyroNorm = sqrt(s.gx * s.gx + s.gy * s.gy + s.gz * s.gz)
         val g = gravityEstimator.update(mag)
         return WorldSample(
             timestampNs = s.timestampNs,
@@ -69,6 +71,7 @@ class WorldFrameEstimator(
             magnitude = mag,
             gravity = g,
             gap = gap,
+            gyroNormRadS = gyroNorm,
         )
     }
 

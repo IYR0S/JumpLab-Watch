@@ -153,8 +153,9 @@ fun LiveSessionScreen(
                 }
 
                 if (isJumpMode) {
+                    val targetRest = snapshot.recommendedRestSec
                     Button(
-                        onClick = { restSeconds = if (restSeconds > 0) 0 else 75 },
+                        onClick = { restSeconds = if (restSeconds > 0) 0 else targetRest },
                         modifier = Modifier.size(34.dp),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
@@ -163,7 +164,7 @@ fun LiveSessionScreen(
                         ),
                     ) {
                         Text(
-                            text = if (restSeconds > 0) "${restSeconds}" else "75s",
+                            text = if (restSeconds > 0) "${restSeconds}" else "${targetRest}s",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
@@ -231,7 +232,7 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
                 text = mainNumber,
                 style = TextStyle(
                     color = valueColor,
-                    fontSize = 44.sp,
+                    fontSize = 42.sp,
                     fontWeight = FontWeight.Black,
                     fontFeatureSettings = "tnum",
                 ),
@@ -251,26 +252,27 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
             val tag = if (snapshot.isLastJumpPr) "שיא! " else ""
             String.format(
                 Locale.US,
-                "%s%.0fms • %.1fG",
+                "%s%s • %.1fG",
                 tag,
-                snapshot.lastFlightMs,
+                snapshot.lastJumpType.hebrewLabel,
                 snapshot.lastPeakLandingG,
             )
         } else {
-            "מוכן לקפיצה"
+            "הדק רצועה • מוכן לקפיצה"
         }
         Text(
             text = subLine,
             color = if (snapshot.isLastJumpPr) JumpLabPalette.PrCyan else JumpLabPalette.MutedSilver,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 2.dp),
+                .padding(top = 1.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             CompactMetricPill(
@@ -286,9 +288,11 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
         }
 
         if (snapshot.jumpCount > 0) {
-            val reach = com.jumplab.dsp.ReachMilestones.evaluate(snapshot.lastJumpCm)
+            val gauge = snapshot.virtualReachGauge.ifBlank {
+                com.jumplab.dsp.JumpAnalytics.formatVirtualReachGauge(snapshot.lastJumpCm).first
+            }
             Text(
-                text = reach.nextMilestoneSummary(),
+                text = gauge,
                 color = JumpLabPalette.CourtOrange,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -297,16 +301,27 @@ private fun JumpCenterReadout(snapshot: LiveSessionSnapshot) {
             )
         }
 
-        snapshot.lastCoachingCue?.let { cue ->
-            Text(
-                text = cue.shortCue,
-                color = if (cue.isWarning) JumpLabPalette.ZoneRed else JumpLabPalette.ZoneGreen,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 1.dp),
-            )
+        when {
+            snapshot.looseStrapWarning -> {
+                Text(
+                    text = "⚠ הדק רצועה על היד!",
+                    color = JumpLabPalette.ZoneRed,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                )
+            }
+            snapshot.lastCoachingCue != null -> {
+                val cue = snapshot.lastCoachingCue
+                Text(
+                    text = cue.shortCue,
+                    color = if (cue.isWarning) JumpLabPalette.ZoneRed else JumpLabPalette.ZoneGreen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

@@ -62,6 +62,10 @@ data class JumpResult(
     val impulseTakeoffVelocityMs: Float,
     /** Height before calibration factor (but after tuck compensation), cm. */
     val rawHeightCm: Float,
+    /** Auto-classified takeoff style from the 500 ms pre-takeoff window. */
+    val jumpType: JumpType = JumpType.STANDING,
+    /** True when excessive >15Hz accelerometer chatter suggests a loose watch strap. */
+    val looseStrapSuspected: Boolean = false,
 )
 
 /**
@@ -103,13 +107,13 @@ data class JumpDetectorConfig(
     val maxFreefallBaselineG: Float,
     val maxUnweightingMs: Float = 1300f,
     /** After the last push sample, free-fall must start within this window. */
-    val maxPushToFlightMs: Float = 420f,
+    val maxPushToFlightMs: Float = 450f,
     val impactWindowMs: Float = 80f,
     val impactThresholdG: Float = 2.0f,
-    val cooldownMs: Float = 320f,
-    val rejectCooldownMs: Float = 100f,
+    val cooldownMs: Float = 300f,
+    val rejectCooldownMs: Float = 90f,
     val warmupMs: Float = 300f,
-    val minConfidence: Float = 0.20f,
+    val minConfidence: Float = 0.15f,
     val historySeconds: Float = 4f,
 ) {
     init {
@@ -125,19 +129,20 @@ data class JumpDetectorConfig(
             calibrationFactor = calibrationFactor,
             tuckCompensationMs = tuckCompensationMs,
             unweightingDipG = 0.12f,
-            requireCountermovement = true,
+            requireCountermovement = false, // allow both clean CMJ dip and fast concentric push without missing jumps
             takeoffPushG = 0.25f,
-            minPeakTakeoffG = 1.35f,
-            freefallEnterG = 0.38f,
+            minPeakTakeoffG = 1.32f,
+            freefallEnterG = 0.48f,
             useMagnitudeFreefall = true,
-            landingSpikeG = 2.6f,
+            landingSpikeG = 2.2f,
             useShockwaveDetector = true,
-            shockJerkG = 1.3f,
-            shockMinG = 1.9f,
-            softExitG = 0.85f,
-            freefallQualityBandG = 0.45f,
-            minFreefallFraction = 0.70f,
-            maxFreefallBaselineG = 0.42f,
+            shockJerkG = 1.2f,
+            shockMinG = 1.7f,
+            softExitG = 0.95f,
+            softExitMs = 70f,
+            freefallQualityBandG = 0.50f,
+            minFreefallFraction = 0.65f,
+            maxFreefallBaselineG = 0.48f,
         )
 
         fun freeApproach(calibrationFactor: Float = 1f, tuckCompensationMs: Float = 0f) = JumpDetectorConfig(
@@ -146,19 +151,19 @@ data class JumpDetectorConfig(
             tuckCompensationMs = tuckCompensationMs,
             unweightingDipG = 0.15f,
             requireCountermovement = false,
-            takeoffPushG = 0.25f,
-            minPeakTakeoffG = 1.30f,
-            freefallEnterG = 0.55f,
+            takeoffPushG = 0.22f,
+            minPeakTakeoffG = 1.28f,
+            freefallEnterG = 0.72f,
             useMagnitudeFreefall = true,
-            landingSpikeG = 2.2f,
+            landingSpikeG = 2.0f,
             useShockwaveDetector = true,
-            shockJerkG = 1.15f,
-            shockMinG = 1.65f,
-            softExitG = 0.95f,
-            softExitMs = 95f,
-            freefallQualityBandG = 0.65f,
-            minFreefallFraction = 0.58f,
-            maxFreefallBaselineG = 0.60f,
+            shockJerkG = 1.10f,
+            shockMinG = 1.60f,
+            softExitG = 1.08f,
+            softExitMs = 110f,
+            freefallQualityBandG = 0.75f,
+            minFreefallFraction = 0.50f,
+            maxFreefallBaselineG = 0.75f,
         )
 
         fun forMode(mode: DetectionMode, calibrationFactor: Float = 1f, tuckCompensationMs: Float = 0f) = when (mode) {
@@ -216,6 +221,7 @@ class JumpDetector(
     private val comLpf = ButterworthFilter.lowPass(config.comLowPassHz, config.nominalSampleRateHz)
     private val magLpf = ButterworthFilter.lowPass(config.comLowPassHz, config.nominalSampleRateHz)
     private val shockHpf = ButterworthFilter.highPass(15f, config.nominalSampleRateHz)
+    private val strapChatterStats = SlidingWindowStats(40)
 
     private val history = WorldHistory(capacityFor(config))
 
@@ -226,6 +232,7 @@ class JumpDetector(
     private var lastPushNs = 0L
     private var freefallIdx = 0L
     private var airborneEnterNs = 0L
+    private var minFlightG = 1f
     private var softSinceNs = Long.MIN_VALUE
     private var landingDetectIdx = 0L
     private var landingDetectNs = 0L
@@ -249,6 +256,7 @@ class JumpDetector(
         frontEnd.reset()
         rate.reset()
         history.clear()
+        strapChatterStats.clear()
         state = JumpState.IDLE
         startNs = Long.MIN_VALUE
         jumpsDetected = 0
@@ -282,7 +290,9 @@ class JumpDetector(
         val vF = comLpf.filter(ws.wz)
         val magF = magLpf.filter(ws.magnitude)
         val shock = shockHpf.filter(ws.magnitude)
-        val idx = history.push(t, ws.wz, vF, ws.magnitude)
+        strapChatterStats.add(shock / gravity)
+        val hMag = kotlin.math.hypot(ws.wx, ws.wy)
+        val idx = history.push(t, ws.wz, vF, ws.magnitude, hMag, ws.gyroNormRadS)
 
         if (startNs == Long.MIN_VALUE) startNs = t
         if (t - startNs < ms(config.warmupMs)) return null
@@ -328,6 +338,7 @@ class JumpDetector(
                         enter(JumpState.AIRBORNE, t)
                         freefallIdx = idx
                         airborneEnterNs = t
+                        minFlightG = min(vG, magFG)
                         softSinceNs = Long.MIN_VALUE
                     }
                 } else if (t - lastPushNs > ms(cfg.maxPushToFlightMs)) {
@@ -336,8 +347,13 @@ class JumpDetector(
             }
 
             JumpState.AIRBORNE -> {
-                val spike = rawMagG >= cfg.landingSpikeG ||
-                    (cfg.useShockwaveDetector && shock / g >= cfg.shockJerkG && rawMagG >= cfg.shockMinG)
+                val curMin = min(vG, magFG)
+                if (curMin < minFlightG) minFlightG = curMin
+                val elapsedAirNs = t - airborneEnterNs
+                val spike = elapsedAirNs >= ms(160f) && (
+                    rawMagG >= cfg.landingSpikeG ||
+                        (cfg.useShockwaveDetector && shock / g >= cfg.shockJerkG && rawMagG >= cfg.shockMinG)
+                    )
                 if (spike) {
                     enter(JumpState.LANDING_IMPACT, t)
                     landingDetectIdx = idx
@@ -358,8 +374,8 @@ class JumpDetector(
                     } else {
                         softSinceNs = Long.MIN_VALUE
                     }
-                    if (state == JumpState.AIRBORNE && t - airborneEnterNs > ms(cfg.maxFlightMs + 150f)) {
-                        reject(RejectionReason.FLIGHT_TOO_LONG, t, (t - airborneEnterNs) / 1e6f, "no landing within max flight")
+                    if (state == JumpState.AIRBORNE && elapsedAirNs > ms(cfg.maxFlightMs + 150f)) {
+                        reject(RejectionReason.FLIGHT_TOO_LONG, t, elapsedAirNs / 1e6f, "no landing within max flight")
                         enterCooldown(t, cfg.rejectCooldownMs)
                     }
                 }
@@ -429,19 +445,35 @@ class JumpDetector(
             return null
         }
 
-        val useTotalMag = cfg.mode == DetectionMode.FREE_APPROACH
-        fun sig(idx: Long): Float = if (useTotalMag) h.mag(idx) else h.v(idx)
-
-        // 1) Free-fall plateau (robust): median + MAD over the central 60 % of the flight.
+        // 1) Free-fall plateau (robust): in FREE_APPROACH, automatically pick the cleaner channel
+        //    between worldAz (immune to horizontal centripetal arm swing) and a_total (immune to fast
+        //    wrist quaternion lag).
         var coreA = tdet + n / 5
         var coreB = ldet - n / 5
         if (coreB <= coreA) { coreA = tdet; coreB = ldet - 1 }
         val coreN = (coreB - coreA + 1).toInt()
         ensureScratch(coreN)
-        for (k in 0 until coreN) scratchF[k] = sig(coreA + k)
-        val baseline = median(scratchF, coreN)
-        for (k in 0 until coreN) scratchF[k] = abs(scratchF[k] - baseline)
-        val sigma = 1.4826f * median(scratchF, coreN)
+
+        for (k in 0 until coreN) scratchF[k] = h.v(coreA + k)
+        val vBaseline = median(scratchF, coreN)
+        for (k in 0 until coreN) scratchF[k] = abs(scratchF[k] - vBaseline)
+        val vSigma = 1.4826f * median(scratchF, coreN)
+
+        val useTotalMag = cfg.mode == DetectionMode.FREE_APPROACH &&
+            (abs(vBaseline) > 0.35f * g || vSigma > 0.28f * g)
+        fun sig(idx: Long): Float = if (useTotalMag) h.mag(idx) else h.v(idx)
+
+        val baseline: Float
+        val sigma: Float
+        if (useTotalMag) {
+            for (k in 0 until coreN) scratchF[k] = h.mag(coreA + k)
+            baseline = median(scratchF, coreN)
+            for (k in 0 until coreN) scratchF[k] = abs(scratchF[k] - baseline)
+            sigma = 1.4826f * median(scratchF, coreN)
+        } else {
+            baseline = vBaseline
+            sigma = vSigma
+        }
         val target = if (useTotalMag) {
             baseline.coerceIn(0f, 0.35f * g)
         } else {
@@ -467,10 +499,9 @@ class JumpDetector(
         }
 
         // 3) Take-off:
-        //    - FREE_APPROACH (wrist-mounted arm swing): locate the peak arm-swing spike prior to
-        //      free-fall, then take the sub-sample crossing where a_total drops below 1g (9.81 m/s²),
-        //      which synchronizes wrist arm-whip deceleration with true COM toe-off.
-        //    - STRICT_CMJ: LSQ fit of the final worldAz force-decay ramp extrapolated to 0g plateau.
+        //    - FREE_APPROACH on a_total: locate peak arm-swing spike, cross below 1g (9.81 m/s²),
+        //      and extrapolate the decay ramp to the freefall plateau.
+        //    - worldAz path: LSQ fit of the final force-decay ramp extrapolated to the plateau.
         val oldest = h.oldestIndex()
         val maxBackNs = ms(450f)
         var j2 = tdet
@@ -492,9 +523,6 @@ class JumpDetector(
                 reject(RejectionReason.NO_TAKEOFF_IMPULSE, h.t(ldet), null, "no arm-swing / push peak before free-fall")
                 return null
             }
-            // Scan forward from peak arm-swing spike to find where a_total drops below 1g (9.81 m/s²),
-            // then continue along the decay ramp to the freefall plateau so takeoff and landing
-            // share the exact same reference level (eliminates systematic +25-30ms bias).
             var cross1g = peakIdx
             while (cross1g < ldet && sig(cross1g) >= g) cross1g++
             val loT = baseline + max(0.15f * g, 2.5f * sigma)
@@ -580,7 +608,12 @@ class JumpDetector(
             return null
         }
 
-        // 5) Free-fall plateau quality.
+        // 5) Free-fall plateau quality + genuine low-G dip verification.
+        val maxAllowedMinG = if (cfg.mode == DetectionMode.FREE_APPROACH) 0.58f else 0.42f
+        if (minFlightG > maxAllowedMinG) {
+            reject(RejectionReason.DIRTY_FREEFALL, landNs, flightMs, "minFlightG %.2f > %.2f".format(minFlightG, maxAllowedMinG))
+            return null
+        }
         var inBand = 0
         var total = 0
         run {
@@ -604,10 +637,15 @@ class JumpDetector(
             return null
         }
 
-        // 6) Impulse–momentum take-off velocity (cross-check) + peak propulsion force.
+        // 6) Impulse–momentum take-off velocity + peak propulsion + 500ms pre-takeoff Auto-Jump Classifier.
         val prerollIdx = max(oldest, movementStartIdx - (0.15f * max(rate.rateHz, 50f)).toLong())
         var vImp = 0.0
         var peakPush = 0f
+        var peakHorizG = 0f
+        var sumHorizSq = 0.0
+        var horizCnt = 0
+        var peakGyro = 0f
+        val pre500Ns = takeoffNs - ms(500f)
         run {
             var k = prerollIdx
             while (k < j2 + 2 && k + 1 <= nowIdx) {
@@ -617,18 +655,34 @@ class JumpDetector(
                 val tbc = min(tb, tTakeoffS)
                 val fa = h.v(k) - g
                 val fb = h.v(k + 1) - g
-                // Linear interpolation of fb at clipped end.
                 val fbc = if (tb > ta) fa + (fb - fa) * ((tbc - ta) / (tb - ta)) else fb.toDouble()
                 vImp += 0.5 * (fa + fbc) * (tbc - ta)
                 k++
             }
             var m = movementStartIdx.coerceAtLeast(oldest)
             while (m <= tdet) {
-                val vf = h.vf(m) / g
+                val vf = max(h.vf(m), h.mag(m)) / g
                 if (vf > peakPush) peakPush = vf
                 m++
             }
+            var p = tdet
+            while (p > oldest && h.t(p) >= pre500Ns) {
+                val hg = h.hMag(p) / g
+                if (hg > peakHorizG) peakHorizG = hg
+                sumHorizSq += hg * hg
+                horizCnt++
+                val gy = h.gyro(p)
+                if (gy > peakGyro) peakGyro = gy
+                p--
+            }
         }
+        val horizRmsG = if (horizCnt > 0) kotlin.math.sqrt(sumHorizSq / horizCnt).toFloat() else 0f
+        val jumpType = JumpAnalytics.classifyJumpType(
+            mode = cfg.mode,
+            peakHorizontalG = peakHorizG,
+            horizontalRmsG = horizRmsG,
+            peakGyroAsymmetryRadS = peakGyro,
+        )
 
         // 7) Landing impact over [contact, contact + window].
         val winEndNs = landNs + ms(cfg.impactWindowMs)
@@ -653,6 +707,11 @@ class JumpDetector(
         }
         val impact = ImpactAnalyzer.computeLandingImpact(scratchT, scratchF, cnt, landNs, g, cfg.impactConfig)
         val peakLandingG = max(impact.peakLandingG, h.mag(ldet) / g)
+        val looseStrap = JumpAnalytics.isStrapLooseSuspected(
+            highFreqRmsG = strapChatterStats.rms,
+            peakLandingG = peakLandingG,
+            flightSigmaG = sigma / g,
+        )
 
         // 8) Height.
         val effFlightS = (flightS - cfg.tuckCompensationMs / 1000.0).coerceAtLeast(0.0)
@@ -688,6 +747,8 @@ class JumpDetector(
             impactImpulseGs = impact.impactImpulseGs,
             impulseTakeoffVelocityMs = vImp.toFloat(),
             rawHeightCm = rawHeightCm,
+            jumpType = jumpType,
+            looseStrapSuspected = looseStrap,
         )
     }
 
@@ -746,13 +807,15 @@ internal class WorldHistory(private val capacity: Int) {
     private val vRaw = FloatArray(capacity)
     private val vFilt = FloatArray(capacity)
     private val magRaw = FloatArray(capacity)
+    private val horizRaw = FloatArray(capacity)
+    private val gyroRaw = FloatArray(capacity)
 
     var count: Long = 0
         private set
 
-    fun push(t: Long, v: Float, vf: Float, mag: Float): Long {
+    fun push(t: Long, v: Float, vf: Float, mag: Float, hMag: Float, gyro: Float): Long {
         val i = (count % capacity).toInt()
-        ts[i] = t; vRaw[i] = v; vFilt[i] = vf; magRaw[i] = mag
+        ts[i] = t; vRaw[i] = v; vFilt[i] = vf; magRaw[i] = mag; horizRaw[i] = hMag; gyroRaw[i] = gyro
         return count++
     }
 
@@ -763,6 +826,8 @@ internal class WorldHistory(private val capacity: Int) {
     fun v(idx: Long): Float = vRaw[slot(idx)]
     fun vf(idx: Long): Float = vFilt[slot(idx)]
     fun mag(idx: Long): Float = magRaw[slot(idx)]
+    fun hMag(idx: Long): Float = horizRaw[slot(idx)]
+    fun gyro(idx: Long): Float = gyroRaw[slot(idx)]
 
     fun clear() {
         count = 0

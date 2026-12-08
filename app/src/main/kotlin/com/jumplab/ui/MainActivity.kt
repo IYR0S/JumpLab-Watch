@@ -74,6 +74,11 @@ fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
     val liveSnapshot by vm.liveSession.collectAsStateWithLifecycle()
     val calibration by vm.calibration.collectAsStateWithLifecycle()
     val allTimeBestCm by vm.allTimeBestCm.collectAsStateWithLifecycle()
+    val standingBestCm by vm.standingBestCm.collectAsStateWithLifecycle()
+    val oneFootBestCm by vm.oneFootBestCm.collectAsStateWithLifecycle()
+    val twoFootBestCm by vm.twoFootBestCm.collectAsStateWithLifecycle()
+    val weeklyAsphaltLoad by vm.weeklyAsphaltLoad.collectAsStateWithLifecycle()
+    val weeklyJumpCount by vm.weeklyJumpCount.collectAsStateWithLifecycle()
     val lifetimeJumps by vm.totalLifetimeJumps.collectAsStateWithLifecycle()
     val recentSessions by vm.recentSessions.collectAsStateWithLifecycle()
     val statusMessage by vm.statusMessage.collectAsStateWithLifecycle()
@@ -155,6 +160,11 @@ fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
                 allTimeBestCm = allTimeBestCm,
                 targetDunkCm = calibration.targetDunkJumpCm,
                 totalLifetimeJumps = lifetimeJumps,
+                standingBestCm = standingBestCm,
+                oneFootBestCm = oneFootBestCm,
+                twoFootBestCm = twoFootBestCm,
+                weeklyAsphaltLoad = weeklyAsphaltLoad,
+                weeklyJumpCount = weeklyJumpCount,
                 sessions = recentSessions,
                 statusMessage = statusMessage,
                 onSelectSession = { sessionId ->

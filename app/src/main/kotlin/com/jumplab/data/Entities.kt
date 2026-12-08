@@ -56,6 +56,7 @@ data class JumpEventEntity(
     val peakLandingG: Float,
     val asphaltLoad: Float,
     val confidence: Float,
+    val jumpType: String = "STANDING",
 )
 
 /**
