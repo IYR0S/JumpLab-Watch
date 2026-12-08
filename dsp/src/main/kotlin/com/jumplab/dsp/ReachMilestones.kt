@@ -44,8 +44,9 @@ data class ReachProgress(
 
 object ReachMilestones {
     const val DEFAULT_HEIGHT_BAREFOOT_CM: Float = 173f
-    const val DEFAULT_SHOE_BONUS_CM: Float = 3f
-    const val STANDING_REACH_RATIO: Float = 1.30f
+    const val DEFAULT_SHOE_BONUS_CM: Float = 0f
+    // User's measured standing reach: 223 cm at 173 cm height (223 / 173 = 1.289)
+    const val STANDING_REACH_RATIO: Float = 223f / 173f
 
     const val NET_HEIGHT_CM: Float = 262f
     const val BACKBOARD_HEIGHT_CM: Float = 290f

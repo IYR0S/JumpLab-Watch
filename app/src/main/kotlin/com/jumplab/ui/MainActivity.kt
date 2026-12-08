@@ -18,6 +18,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.jumplab.dsp.JumpCoach
 import com.jumplab.ui.screens.CalibrateScreen
 import com.jumplab.ui.screens.CoachTipsScreen
+import com.jumplab.ui.screens.GuidedWorkoutScreen
 import com.jumplab.ui.screens.HistoryScreen
 import com.jumplab.ui.screens.HomeScreen
 import com.jumplab.ui.screens.LiveSessionScreen
@@ -27,6 +28,7 @@ import com.jumplab.ui.theme.JumpLabTheme
 private object Routes {
     const val HOME = "home"
     const val LIVE = "live"
+    const val GUIDED = "guided"
     const val HISTORY = "history"
     const val COACH_TIPS = "coach_tips"
     const val SESSION_DETAIL = "session/{sessionId}"
@@ -94,6 +96,10 @@ fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
                 onResumeActive = {
                     navController.navigate(Routes.LIVE)
                 },
+                onOpenGuided = {
+                    vm.clearStatusMessage()
+                    navController.navigate(Routes.GUIDED)
+                },
                 onOpenHistory = {
                     vm.clearStatusMessage()
                     navController.navigate(Routes.HISTORY)
@@ -105,6 +111,17 @@ fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
                 onOpenCalibrate = {
                     vm.clearStatusMessage()
                     navController.navigate(Routes.CALIBRATE)
+                },
+            )
+        }
+
+        composable(Routes.GUIDED) {
+            GuidedWorkoutScreen(
+                snapshot = liveSnapshot,
+                onStartSensorMode = { mode -> vm.startWorkout(mode) },
+                onStopSensor = vm::stopWorkout,
+                onExit = {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
                 },
             )
         }

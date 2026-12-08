@@ -8,20 +8,20 @@ import org.junit.jupiter.api.Test
 class ReachMilestonesTest {
 
     @Test
-    fun `173cm barefoot standing reach with shoes is ~228cm`() {
+    fun `173cm barefoot standing reach is 223cm`() {
         val reach = ReachMilestones.standingReachCm(173f)
-        assertEquals(227.9f, reach, 0.2f)
+        assertEquals(223.0f, reach, 0.2f)
     }
 
     @Test
-    fun `50cm vertical at 173cm reaches net, 12cm from backboard, 42cm from dunk`() {
+    fun `50cm vertical at 173cm reaches net, 17cm from backboard, 47cm from dunk`() {
         val p = ReachMilestones.evaluate(jumpHeightCm = 50f, heightBarefootCm = 173f)
         assertTrue(p.reachedNet)
         assertFalse(p.reachedBackboard)
         assertFalse(p.reachedDunk)
         assertEquals(0f, p.netGapCm, 0.1f)
-        assertEquals(12.1f, p.backboardGapCm, 0.3f)
-        assertEquals(42.1f, p.dunkGapCm, 0.3f)
+        assertEquals(17.0f, p.backboardGapCm, 0.3f)
+        assertEquals(47.0f, p.dunkGapCm, 0.3f)
         assertTrue(p.nextMilestoneSummary().contains("לקרש"))
     }
 

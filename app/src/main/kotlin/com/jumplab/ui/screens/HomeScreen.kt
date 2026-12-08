@@ -42,6 +42,7 @@ fun HomeScreen(
     activeMode: TrainingMode,
     onStartMode: (TrainingMode) -> Unit,
     onResumeActive: () -> Unit,
+    onOpenGuided: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenCoachTips: () -> Unit,
     onOpenCalibrate: () -> Unit,
@@ -103,15 +104,26 @@ fun HomeScreen(
             }
         }
 
-        // Primary Filled M3 CTA
+        // Primary Filled M3 CTA: 4-Stage Guided Plyo Workout
         item {
             M3ModeCard(
-                title = "קפיצת CMJ",
-                subtitle = "בדיקה נקייה • ידיים על מותניים",
+                title = "אימון מודרך (4 שלבים)",
+                subtitle = "חימום • טכניקה • פליאומטרי • קול",
                 containerColor = JumpLabPalette.CourtOrange,
                 titleColor = JumpLabPalette.OnAccent,
                 subtitleColor = JumpLabPalette.OnAccent.copy(alpha = 0.85f),
                 filled = true,
+                onClick = onOpenGuided,
+            )
+        }
+
+        item {
+            M3ModeCard(
+                title = "קפיצת CMJ",
+                subtitle = "בדיקה נקייה • ידיים על מותניים",
+                containerColor = JumpLabPalette.AccentTintCard,
+                titleColor = JumpLabPalette.CourtOrange,
+                subtitleColor = JumpLabPalette.MutedSilver,
                 onClick = { onStartMode(TrainingMode.CMJ_TEST) },
             )
         }
