@@ -7,13 +7,14 @@ import org.junit.jupiter.api.Test
 class ScienceTrainingProgramsTest {
 
     @Test
-    fun `weekly program contains 3 distinct science-based days ending in summary`() {
+    fun `weekly program contains 3 distinct 7-minute science-based days ending in summary`() {
         assertEquals(3, ScienceTrainingPrograms.weeklyPrograms.size)
         for (program in ScienceTrainingPrograms.allPrograms) {
+            assertEquals(7, program.durationMin, "Program ${program.id} should be 7 minutes")
             assertTrue(program.steps.size >= 5, "Program ${program.id} should have multiple structured steps")
             assertEquals(WorkoutStage.WARMUP, program.steps.first().stage)
             assertEquals(WorkoutStage.SUMMARY, program.steps.last().stage)
-            assertTrue(program.steps.any { it.isRest && it.durationSeconds in 45..90 })
+            assertTrue(program.steps.any { it.isRest && it.durationSeconds in 45..75 })
         }
     }
 

@@ -54,7 +54,7 @@ fun TrainingPlanScreen(
                     maxLines = 1,
                 )
                 Text(
-                    text = "3 אימונים בשבוע • 48 ש׳ התאוששות",
+                    text = "3 אימונים × 7 דק׳ • 48 ש׳ מנוחה",
                     color = JumpLabPalette.MutedSilver,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
@@ -81,13 +81,13 @@ fun TrainingPlanScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = "עקרון מדעי (1.73 מ׳ / 59 ק״ג)",
+                    text = "מדעית ל-1.73 מ׳ / 59 ק״ג",
                     color = JumpLabPalette.PrCyan,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Black,
                 )
                 Text(
-                    text = "יחס כוח-למשקל גבוה + מנוחת 75-90 שנ׳ בין סטים + שריון גידים לאספלט.",
+                    text = "תיקון חוסר כוח מרבי (F0) + Complex (כוח+פליאו) + קפיציות אכילס (RSI).",
                     color = JumpLabPalette.MutedSilver,
                     fontSize = 9.sp,
                     lineHeight = 12.sp,
