@@ -1,7 +1,9 @@
 package com.jumplab.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,14 +11,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,8 +42,18 @@ import com.jumplab.ui.components.RotaryWatchListScaffold
 import com.jumplab.ui.theme.JumpLabPalette
 import java.util.Locale
 
+private enum class WorkoutIconGlyph {
+    CMJ_JUMP,
+    DUNK_RIM,
+    GUIDED_PLYO,
+    FITNESS_PLAN,
+    LATERAL_CUT,
+    RAW_WAVE,
+}
+
 /**
- * Material 3 Expressive Home screen in Hebrew (RTL) with Espresso Brown on Warm Oat Cream.
+ * Samsung Health-style Exercise Picker layout on Galaxy Watch 7 (2-column circular icon grid +
+ * rounded pill utility tiles), styled in our Warm Oat Cream & Espresso Brown palette (Hebrew RTL).
  */
 @Composable
 fun HomeScreen(
@@ -43,6 +64,7 @@ fun HomeScreen(
     onStartMode: (TrainingMode) -> Unit,
     onResumeActive: () -> Unit,
     onOpenGuided: () -> Unit,
+    onOpenTrainingPlan: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenCoachTips: () -> Unit,
     onOpenCalibrate: () -> Unit,
@@ -50,6 +72,7 @@ fun HomeScreen(
     val reach = ReachMilestones.evaluate(allTimeBestCm)
 
     RotaryWatchListScaffold {
+        // --- Samsung Health-style Compact Header + Reach Pill ---
         item {
             Column(
                 modifier = Modifier
@@ -59,29 +82,28 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
-                    text = "ג׳אמפ-לאב",
-                    color = JumpLabPalette.CourtOrange,
-                    fontSize = 16.sp,
+                    text = "אימונים",
+                    color = JumpLabPalette.CrispWhite,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Black,
                     maxLines = 1,
                 )
-                // Material 3 Tonal Status Pill
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(JumpLabPalette.SurfaceDark)
                         .border(1.dp, JumpLabPalette.OutlineVariant, CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
                 ) {
                     val badgeText = if (allTimeBestCm > 0f) {
                         String.format(Locale.US, "שיא %.1f ס\"מ • %s", allTimeBestCm, reach.nextMilestoneSummary())
                     } else {
-                        String.format(Locale.US, "גובה 1.73 • יעד %.0f ס\"מ", targetDunkCm)
+                        String.format(Locale.US, "1.73 מ׳ • יעד %.0f ס\"מ", targetDunkCm)
                     }
                     Text(
                         text = badgeText,
                         color = JumpLabPalette.PrCyan,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -92,9 +114,9 @@ fun HomeScreen(
 
         if (activeRunState != SessionRunState.IDLE) {
             item {
-                M3ModeCard(
-                    title = "פעיל • ${activeMode.shortLabel()}",
-                    subtitle = if (activeRunState == SessionRunState.PAUSED) "לחץ להמשך" else "מקליט 200Hz",
+                UtilityPillCard(
+                    title = "חזור לאימון • ${activeMode.shortLabel()}",
+                    subtitle = if (activeRunState == SessionRunState.PAUSED) "מושהה" else "מקליט 200Hz",
                     containerColor = JumpLabPalette.ZoneGreen,
                     titleColor = JumpLabPalette.OnAccent,
                     subtitleColor = JumpLabPalette.OnAccent.copy(alpha = 0.85f),
@@ -104,46 +126,86 @@ fun HomeScreen(
             }
         }
 
-        // Primary Filled M3 CTA: 4-Stage Guided Plyo Workout
+        // --- Row 1: Primary Jump Modes (Samsung Health Circular Icon Tiles) ---
         item {
-            M3ModeCard(
-                title = "אימון מודרך (4 שלבים)",
-                subtitle = "חימום • טכניקה • פליאומטרי • קול",
-                containerColor = JumpLabPalette.CourtOrange,
-                titleColor = JumpLabPalette.OnAccent,
-                subtitleColor = JumpLabPalette.OnAccent.copy(alpha = 0.85f),
-                filled = true,
-                onClick = onOpenGuided,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                SamsungHealthWorkoutTile(
+                    label = "דאנק / חופשי",
+                    glyph = WorkoutIconGlyph.DUNK_RIM,
+                    circleColor = JumpLabPalette.CourtOrange,
+                    iconColor = JumpLabPalette.OnAccent,
+                    filled = true,
+                    onClick = { onStartMode(TrainingMode.DUNK_FREE) },
+                )
+                SamsungHealthWorkoutTile(
+                    label = "קפיצת CMJ",
+                    glyph = WorkoutIconGlyph.CMJ_JUMP,
+                    circleColor = JumpLabPalette.PrCyan,
+                    iconColor = JumpLabPalette.OnAccent,
+                    filled = true,
+                    onClick = { onStartMode(TrainingMode.CMJ_TEST) },
+                )
+            }
         }
 
+        // --- Row 2: Science Fitness Routine + 4-Stage Guided Plyo ---
         item {
-            M3ModeCard(
-                title = "קפיצת CMJ",
-                subtitle = "בדיקה נקייה • ידיים על מותניים",
-                containerColor = JumpLabPalette.AccentTintCard,
-                titleColor = JumpLabPalette.CourtOrange,
-                subtitleColor = JumpLabPalette.MutedSilver,
-                onClick = { onStartMode(TrainingMode.CMJ_TEST) },
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                SamsungHealthWorkoutTile(
+                    label = "שגרת כושר",
+                    glyph = WorkoutIconGlyph.FITNESS_PLAN,
+                    circleColor = JumpLabPalette.AccentTintCard,
+                    iconColor = JumpLabPalette.CourtOrange,
+                    filled = false,
+                    onClick = onOpenTrainingPlan,
+                )
+                SamsungHealthWorkoutTile(
+                    label = "אימון מודרך",
+                    glyph = WorkoutIconGlyph.GUIDED_PLYO,
+                    circleColor = JumpLabPalette.AccentTintCard,
+                    iconColor = JumpLabPalette.ZoneGreen,
+                    filled = false,
+                    onClick = onOpenGuided,
+                )
+            }
         }
 
-        // Filled Tonal M3 Cards with subtle 1dp OutlineVariant
+        // --- Row 3: Lateral Defense Agility + 200Hz Raw Logger ---
         item {
-            M3ModeCard(
-                title = "דאנק / חופשי",
-                subtitle = "ריצה ותנופת ידיים",
-                containerColor = JumpLabPalette.AccentTintCard,
-                titleColor = JumpLabPalette.CrispWhite,
-                subtitleColor = JumpLabPalette.MutedSilver,
-                onClick = { onStartMode(TrainingMode.DUNK_FREE) },
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                SamsungHealthWorkoutTile(
+                    label = "תנועה צידית",
+                    glyph = WorkoutIconGlyph.LATERAL_CUT,
+                    circleColor = JumpLabPalette.SurfaceDark,
+                    iconColor = JumpLabPalette.CrispWhite,
+                    filled = false,
+                    onClick = { onStartMode(TrainingMode.LATERAL) },
+                )
+                SamsungHealthWorkoutTile(
+                    label = "הקלטת 200Hz",
+                    glyph = WorkoutIconGlyph.RAW_WAVE,
+                    circleColor = JumpLabPalette.SurfaceDark,
+                    iconColor = JumpLabPalette.ZoneYellow,
+                    filled = false,
+                    onClick = { onStartMode(TrainingMode.RAW_LOGGER) },
+                )
+            }
         }
 
+        // --- Bottom Utility Pills (History, Coach Tips, Calibrate) ---
         item {
-            M3ModeCard(
+            UtilityPillCard(
                 title = "היסטוריה ומרחק לסל",
-                subtitle = "רשת • קרש • הטבעה (1.73 מ')",
+                subtitle = "שיאים לפי סוג • יעילות הרצה",
                 containerColor = JumpLabPalette.SurfaceDark,
                 titleColor = JumpLabPalette.PrCyan,
                 subtitleColor = JumpLabPalette.MutedSilver,
@@ -152,9 +214,9 @@ fun HomeScreen(
         }
 
         item {
-            M3ModeCard(
-                title = "טיפים לאימון",
-                subtitle = "תנופה, הנפת ידיים וטכניקה",
+            UtilityPillCard(
+                title = "טיפים ואנימציות",
+                subtitle = "תנופה, הנפת ידיים ונחיתה",
                 containerColor = JumpLabPalette.SurfaceDark,
                 titleColor = JumpLabPalette.ZoneGreen,
                 subtitleColor = JumpLabPalette.MutedSilver,
@@ -163,29 +225,7 @@ fun HomeScreen(
         }
 
         item {
-            M3ModeCard(
-                title = "תנועה צידית",
-                subtitle = "חיתוכי הגנה וזריזות",
-                containerColor = JumpLabPalette.SurfaceLow,
-                titleColor = JumpLabPalette.CrispWhite,
-                subtitleColor = JumpLabPalette.MutedSilver,
-                onClick = { onStartMode(TrainingMode.LATERAL) },
-            )
-        }
-
-        item {
-            M3ModeCard(
-                title = "הקלטת 200Hz",
-                subtitle = "שמירת CSV גולמי לכיול",
-                containerColor = JumpLabPalette.SurfaceLow,
-                titleColor = JumpLabPalette.ZoneYellow,
-                subtitleColor = JumpLabPalette.MutedSilver,
-                onClick = { onStartMode(TrainingMode.RAW_LOGGER) },
-            )
-        }
-
-        item {
-            M3ModeCard(
+            UtilityPillCard(
                 title = "כיול והגדרות",
                 subtitle = "פקטורים וייצוא CSV",
                 containerColor = JumpLabPalette.SurfaceLow,
@@ -197,8 +237,138 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Samsung Health-inspired circular exercise tile: large round icon button + crisp label below.
+ */
 @Composable
-private fun M3ModeCard(
+private fun SamsungHealthWorkoutTile(
+    label: String,
+    glyph: WorkoutIconGlyph,
+    circleColor: Color,
+    iconColor: Color,
+    filled: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clip(CircleShape)
+                .background(circleColor)
+                .then(
+                    if (filled) Modifier else Modifier.border(1.2.dp, JumpLabPalette.OutlineVariant, CircleShape),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(28.dp)) {
+                drawWorkoutGlyph(glyph, iconColor)
+            }
+        }
+        Text(
+            text = label,
+            color = JumpLabPalette.CrispWhite,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun DrawScope.drawWorkoutGlyph(glyph: WorkoutIconGlyph, color: Color) {
+    val stroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val w = size.width
+    val h = size.height
+    when (glyph) {
+        WorkoutIconGlyph.CMJ_JUMP -> {
+            // Double upward jump chevron + ground line
+            val p1 = Path().apply {
+                moveTo(w * 0.22f, h * 0.45f)
+                lineTo(w * 0.50f, h * 0.16f)
+                lineTo(w * 0.78f, h * 0.45f)
+            }
+            val p2 = Path().apply {
+                moveTo(w * 0.28f, h * 0.68f)
+                lineTo(w * 0.50f, h * 0.44f)
+                lineTo(w * 0.72f, h * 0.68f)
+            }
+            drawPath(p1, color, style = stroke)
+            drawPath(p2, color, style = stroke)
+            drawLine(color, Offset(w * 0.25f, h * 0.86f), Offset(w * 0.75f, h * 0.86f), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
+        }
+        WorkoutIconGlyph.DUNK_RIM -> {
+            // Basketball + rim & net
+            drawCircle(color, radius = w * 0.20f, center = Offset(w * 0.50f, h * 0.25f), style = stroke)
+            drawLine(color, Offset(w * 0.18f, h * 0.56f), Offset(w * 0.82f, h * 0.56f), strokeWidth = 2.8.dp.toPx(), cap = StrokeCap.Round)
+            val net = Path().apply {
+                moveTo(w * 0.26f, h * 0.58f)
+                lineTo(w * 0.36f, h * 0.86f)
+                lineTo(w * 0.64f, h * 0.86f)
+                lineTo(w * 0.74f, h * 0.58f)
+            }
+            drawPath(net, color, style = stroke)
+        }
+        WorkoutIconGlyph.GUIDED_PLYO -> {
+            // Lightning bolt (explosive plyo power)
+            val bolt = Path().apply {
+                moveTo(w * 0.56f, h * 0.10f)
+                lineTo(w * 0.24f, h * 0.54f)
+                lineTo(w * 0.50f, h * 0.54f)
+                lineTo(w * 0.44f, h * 0.90f)
+                lineTo(w * 0.76f, h * 0.44f)
+                lineTo(w * 0.50f, h * 0.44f)
+                close()
+            }
+            drawPath(bolt, color, style = stroke)
+        }
+        WorkoutIconGlyph.FITNESS_PLAN -> {
+            // Dumbbell (science strength & tendon routine)
+            drawLine(color, Offset(w * 0.26f, h * 0.50f), Offset(w * 0.74f, h * 0.50f), strokeWidth = 2.8.dp.toPx(), cap = StrokeCap.Round)
+            drawRoundRect(color, Offset(w * 0.12f, h * 0.28f), Size(w * 0.14f, h * 0.44f), style = stroke)
+            drawRoundRect(color, Offset(w * 0.74f, h * 0.28f), Size(w * 0.14f, h * 0.44f), style = stroke)
+        }
+        WorkoutIconGlyph.LATERAL_CUT -> {
+            // Opposing horizontal agility arrows
+            drawLine(color, Offset(w * 0.18f, h * 0.36f), Offset(w * 0.82f, h * 0.36f), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+            val rightHead = Path().apply {
+                moveTo(w * 0.66f, h * 0.22f)
+                lineTo(w * 0.82f, h * 0.36f)
+                lineTo(w * 0.66f, h * 0.50f)
+            }
+            drawPath(rightHead, color, style = stroke)
+            drawLine(color, Offset(w * 0.82f, h * 0.66f), Offset(w * 0.18f, h * 0.66f), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+            val leftHead = Path().apply {
+                moveTo(w * 0.34f, h * 0.52f)
+                lineTo(w * 0.18f, h * 0.66f)
+                lineTo(w * 0.34f, h * 0.80f)
+            }
+            drawPath(leftHead, color, style = stroke)
+        }
+        WorkoutIconGlyph.RAW_WAVE -> {
+            // 200Hz IMU waveform trace
+            val wave = Path().apply {
+                moveTo(w * 0.10f, h * 0.54f)
+                lineTo(w * 0.28f, h * 0.54f)
+                lineTo(w * 0.40f, h * 0.20f)
+                lineTo(w * 0.56f, h * 0.82f)
+                lineTo(w * 0.70f, h * 0.40f)
+                lineTo(w * 0.90f, h * 0.54f)
+            }
+            drawPath(wave, color, style = stroke)
+        }
+    }
+}
+
+@Composable
+private fun UtilityPillCard(
     title: String,
     subtitle: String,
     containerColor: Color,
@@ -207,13 +377,12 @@ private fun M3ModeCard(
     filled: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(26.dp)
     Chip(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp),
-        shape = shape,
+            .height(48.dp),
+        shape = RoundedCornerShape(24.dp),
         border = if (filled) {
             ChipDefaults.chipBorder()
         } else {
@@ -227,20 +396,14 @@ private fun M3ModeCard(
             contentColor = titleColor,
         ),
         label = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = title,
-                    color = titleColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = title,
+                color = titleColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         secondaryLabel = {
             Text(

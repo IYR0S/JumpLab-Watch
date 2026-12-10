@@ -16,6 +16,7 @@ import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.jumplab.dsp.JumpCoach
+import com.jumplab.dsp.ScienceTrainingPrograms
 import com.jumplab.ui.screens.CalibrateScreen
 import com.jumplab.ui.screens.CoachTipsScreen
 import com.jumplab.ui.screens.GuidedWorkoutScreen
@@ -23,17 +24,20 @@ import com.jumplab.ui.screens.HistoryScreen
 import com.jumplab.ui.screens.HomeScreen
 import com.jumplab.ui.screens.LiveSessionScreen
 import com.jumplab.ui.screens.SessionDetailScreen
+import com.jumplab.ui.screens.TrainingPlanScreen
 import com.jumplab.ui.theme.JumpLabTheme
 
 private object Routes {
     const val HOME = "home"
     const val LIVE = "live"
-    const val GUIDED = "guided"
+    const val GUIDED = "guided/{programId}"
+    const val TRAINING_PLAN = "training_plan"
     const val HISTORY = "history"
     const val COACH_TIPS = "coach_tips"
     const val SESSION_DETAIL = "session/{sessionId}"
     const val CALIBRATE = "calibrate"
 
+    fun guided(programId: String = ScienceTrainingPrograms.ID_GUIDED_PLYO): String = "guided/$programId"
     fun sessionDetail(sessionId: Long): String = "session/$sessionId"
 }
 
@@ -103,7 +107,11 @@ fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
                 },
                 onOpenGuided = {
                     vm.clearStatusMessage()
-                    navController.navigate(Routes.GUIDED)
+                    navController.navigate(Routes.guided(ScienceTrainingPrograms.ID_GUIDED_PLYO))
+                },
+                onOpenTrainingPlan = {
+                    vm.clearStatusMessage()
+                    navController.navigate(Routes.TRAINING_PLAN)
                 },
                 onOpenHistory = {
                     vm.clearStatusMessage()
@@ -120,8 +128,19 @@ fun JumpLabWatchApp(vm: JumpLabViewModel = viewModel()) {
             )
         }
 
-        composable(Routes.GUIDED) {
+        composable(Routes.TRAINING_PLAN) {
+            TrainingPlanScreen(
+                onStartProgram = { programId ->
+                    navController.navigate(Routes.guided(programId))
+                },
+            )
+        }
+
+        composable(Routes.GUIDED) { backStackEntry ->
+            val programId = backStackEntry.arguments?.getString("programId")
+                ?: ScienceTrainingPrograms.ID_GUIDED_PLYO
             GuidedWorkoutScreen(
+                programId = programId,
                 snapshot = liveSnapshot,
                 onStartSensorMode = { mode -> vm.startWorkout(mode) },
                 onStopSensor = vm::stopWorkout,

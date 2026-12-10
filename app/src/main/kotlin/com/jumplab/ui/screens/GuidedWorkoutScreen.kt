@@ -54,13 +54,15 @@ import java.util.Locale
  */
 @Composable
 fun GuidedWorkoutScreen(
+    programId: String = com.jumplab.dsp.ScienceTrainingPrograms.ID_GUIDED_PLYO,
     snapshot: LiveSessionSnapshot,
     onStartSensorMode: (TrainingMode) -> Unit,
     onStopSensor: () -> Unit,
     onExit: () -> Unit,
 ) {
     val context = LocalContext.current
-    val steps = remember { GuidedWorkoutPlan.defaultSteps }
+    val program = remember(programId) { com.jumplab.dsp.ScienceTrainingPrograms.byId(programId) }
+    val steps = program.steps
     val voiceCoach = remember { VoiceCoach(context) }
     val haptics = remember { HapticController(context) }
 
