@@ -66,4 +66,49 @@ class JumpAnalyticsTest {
         val hits = sim.samples.mapNotNull { detector.process(it) }
         assertEquals(1, hits.size, "Expected jump with 0.45g mid-air arm swing + 2.4G soft landing to be detected")
     }
+
+    @Test
+    fun `FREE_APPROACH detects real dunk jump immediately following 3 running approach steps`() {
+        // 1.1 seconds of running approach steps (3 full strides @ 2.9 Hz) immediately followed by a 60 cm dunk jump!
+        val approachRun = SyntheticImuGenerator.generateRunning(durationS = 1.3, sampleRateHz = 200)
+        val nextStartNs = approachRun.last().timestampNs + 5_000_000L
+        val dunkJump = SyntheticImuGenerator.generateJump(
+            heightCm = 60.0,
+            sampleRateHz = 200,
+            startTimestampNs = nextStartNs,
+            preStandS = 0.05, // ZERO pause between running approach and jump!
+            includeCountermovement = false,
+            landingPeakG = 4.5,
+        )
+        val combined = approachRun + dunkJump.samples
+        val detector = JumpDetector(JumpDetectorConfig.freeApproach())
+        val hits = combined.mapNotNull { detector.process(it) }
+
+        assertEquals(1, hits.size, "Approach run immediately into jump MUST detect exactly 1 jump, got $hits")
+        val err = kotlin.math.abs(hits.single().heightCm - 60.0)
+        assertTrue(err <= 3.5, "Approach-run dunk height error ${"%.2f".format(err)} cm too high (got ${hits.single().heightCm} cm)")
+    }
+
+    @Test
+    fun `FREE_APPROACH ignores brief mid-air backboard slap and still measures full jump height`() {
+        val g = Physics.G_D
+        val sim = SyntheticImuGenerator.generateJump(
+            heightCm = 65.0,
+            includeCountermovement = false,
+            landingPeakG = 5.5,
+            wristOverlayWorldFn = { relToTakeoff, relToLanding ->
+                // Simulate a sharp 3.2G, 15ms backboard tap right at the apex (~360ms into flight)
+                if (relToTakeoff in 0.355..0.370 && relToLanding < -0.20) {
+                    doubleArrayOf(1.2 * g, 0.5 * g, 2.8 * g)
+                } else {
+                    doubleArrayOf(0.0, 0.0, 0.0)
+                }
+            },
+        )
+        val detector = JumpDetector(JumpDetectorConfig.freeApproach())
+        val hits = sim.samples.mapNotNull { detector.process(it) }
+        assertEquals(1, hits.size, "Mid-air backboard slap must NOT split or abort the real jump")
+        val err = kotlin.math.abs(hits.single().heightCm - 65.0)
+        assertTrue(err <= 4.0, "Backboard-slap jump error ${"%.2f".format(err)} cm exceeded tolerance (got ${hits.single().heightCm} cm)")
+    }
 }

@@ -152,13 +152,13 @@ data class JumpDetectorConfig(
             unweightingDipG = 0.15f,
             requireCountermovement = false,
             takeoffPushG = 0.22f,
-            minPeakTakeoffG = 1.28f,
+            minPeakTakeoffG = 1.25f,
             freefallEnterG = 0.72f,
             useMagnitudeFreefall = true,
-            landingSpikeG = 2.0f,
+            landingSpikeG = 1.85f,
             useShockwaveDetector = true,
-            shockJerkG = 1.10f,
-            shockMinG = 1.60f,
+            shockJerkG = 0.85f,
+            shockMinG = 1.50f,
             softExitG = 1.08f,
             softExitMs = 110f,
             freefallQualityBandG = 0.75f,
@@ -237,6 +237,8 @@ class JumpDetector(
     private var landingDetectIdx = 0L
     private var landingDetectNs = 0L
     private var cooldownUntilNs = 0L
+    private var pendingFreeLandingIdx = -1L
+    private var pendingFreeLandingNs = 0L
     private var gravity = Physics.G
 
     // Scratch buffers (no per-jump allocation churn on the sensor thread).
@@ -249,7 +251,10 @@ class JumpDetector(
         config = newConfig
         comLpf.configure(newConfig.comLowPassHz, comLpf.sampleRateHz)
         magLpf.configure(newConfig.comLowPassHz, magLpf.sampleRateHz)
-        if (modeChanged) state = JumpState.IDLE
+        if (modeChanged) {
+            state = JumpState.IDLE
+            pendingFreeLandingIdx = -1L
+        }
     }
 
     fun reset() {
@@ -259,6 +264,9 @@ class JumpDetector(
         strapChatterStats.clear()
         state = JumpState.IDLE
         startNs = Long.MIN_VALUE
+        pendingFreeLandingIdx = -1L
+        pendingFreeLandingNs = 0L
+        cooldownUntilNs = 0L
         jumpsDetected = 0
         rejectionsCount = 0
         lastRejection = null
@@ -285,6 +293,7 @@ class JumpDetector(
             magLpf.reset(ws.magnitude)
             shockHpf.reset(ws.magnitude)
             state = JumpState.IDLE
+            pendingFreeLandingIdx = -1L
         }
         gravity = ws.gravity
         val vF = comLpf.filter(ws.wz)
@@ -292,10 +301,14 @@ class JumpDetector(
         val shock = shockHpf.filter(ws.magnitude)
         strapChatterStats.add(shock / gravity)
         val hMag = kotlin.math.hypot(ws.wx, ws.wy)
-        val idx = history.push(t, ws.wz, vF, ws.magnitude, hMag, ws.gyroNormRadS)
+        val idx = history.push(t, ws.wz, vF, ws.magnitude, magF, hMag, ws.gyroNormRadS)
 
         if (startNs == Long.MIN_VALUE) startNs = t
         if (t - startNs < ms(config.warmupMs)) return null
+
+        if (config.mode == DetectionMode.FREE_APPROACH) {
+            return processFreeApproachWorld(idx, t, vF / gravity, magF / gravity, ws.magnitude / gravity, shock / gravity)
+        }
 
         val g = gravity
         val vG = vF / g
@@ -303,13 +316,11 @@ class JumpDetector(
         val rawMagG = ws.magnitude / g
         val cfg = config
 
-        val driveG = if (cfg.mode == DetectionMode.FREE_APPROACH) max(vG, magFG) else vG
-
         when (state) {
             JumpState.IDLE -> {
-                if (!cfg.requireCountermovement && driveG > 1f + cfg.takeoffPushG) {
+                if (!cfg.requireCountermovement && vG > 1f + cfg.takeoffPushG) {
                     movementStartIdx = idx
-                    enterTakeoff(t, driveG)
+                    enterTakeoff(t, vG)
                 } else if (vG < 1f - cfg.unweightingDipG) {
                     enter(JumpState.UNWEIGHTING, t)
                     movementStartIdx = idx
@@ -318,7 +329,7 @@ class JumpDetector(
 
             JumpState.UNWEIGHTING -> {
                 when {
-                    driveG > 1f + cfg.takeoffPushG -> enterTakeoff(t, driveG)
+                    vG > 1f + cfg.takeoffPushG -> enterTakeoff(t, vG)
                     isFreefall(vG, magFG) -> {
                         reject(RejectionReason.NO_TAKEOFF_IMPULSE, t, null, "free-fall without propulsion")
                         enterCooldown(t, cfg.rejectCooldownMs)
@@ -328,8 +339,8 @@ class JumpDetector(
             }
 
             JumpState.TAKEOFF -> {
-                if (driveG > peakTakeoffG) peakTakeoffG = driveG
-                if (driveG > 1f + cfg.takeoffPushG) lastPushNs = t
+                if (vG > peakTakeoffG) peakTakeoffG = vG
+                if (vG > 1f + cfg.takeoffPushG) lastPushNs = t
                 if (isFreefall(vG, magFG)) {
                     if (peakTakeoffG < cfg.minPeakTakeoffG) {
                         reject(RejectionReason.NO_TAKEOFF_IMPULSE, t, null, "peak push %.2fg < %.2fg".format(peakTakeoffG, cfg.minPeakTakeoffG))
@@ -359,12 +370,7 @@ class JumpDetector(
                     landingDetectIdx = idx
                     landingDetectNs = t
                 } else {
-                    val softExceeded = if (cfg.mode == DetectionMode.FREE_APPROACH) {
-                        vG > cfg.softExitG && magFG > cfg.softExitG
-                    } else {
-                        vG > cfg.softExitG
-                    }
-                    if (softExceeded) {
+                    if (vG > cfg.softExitG) {
                         if (softSinceNs == Long.MIN_VALUE) {
                             softSinceNs = t
                         } else if (t - softSinceNs >= ms(cfg.softExitMs)) {
@@ -398,6 +404,398 @@ class JumpDetector(
             JumpState.COOLDOWN -> if (t >= cooldownUntilNs) enter(JumpState.IDLE, t)
         }
         return null
+    }
+
+    /**
+     * Landing-Anchored Backward Flight-Valley detector for [DetectionMode.FREE_APPROACH].
+     *
+     * Why this works dramatically better on a wrist during real basketball approach/dunk jumps:
+     * 1. Approach running steps never hijack or put the state machine into a blind cooldown right
+     *    before the real takeoff.
+     * 2. Mid-air arm-swing / rim-reach centripetal acceleration never aborts flight early.
+     * 3. Whenever a landing shockwave occurs, we wait [impactWindowMs] (80 ms) to verify real
+     *    post-impact ground support (rejecting mid-air backboard/rim slaps!), then scan backward
+     *    over the buffered history to locate the complete ballistic flight valley and preceding
+     *    takeoff/arm-swing peak.
+     */
+    private fun processFreeApproachWorld(
+        idx: Long,
+        t: Long,
+        vG: Float,
+        magFG: Float,
+        rawMagG: Float,
+        shockG: Float,
+    ): JumpResult? {
+        val cfg = config
+
+        // Only apply cooldown AFTER a validated jump (never after a rejected running stride!).
+        if (t < cooldownUntilNs) {
+            state = JumpState.COOLDOWN
+            pendingFreeLandingIdx = -1L
+            return null
+        }
+
+        // Track live state purely for UI telemetry (does not gate detection).
+        state = when {
+            pendingFreeLandingIdx >= 0L -> JumpState.LANDING_IMPACT
+            min(vG, magFG) < 0.60f -> JumpState.AIRBORNE
+            max(vG, magFG) > 1.25f -> JumpState.TAKEOFF
+            else -> JumpState.IDLE
+        }
+
+        val isLandingSpike = rawMagG >= cfg.landingSpikeG ||
+            (cfg.useShockwaveDetector && shockG >= cfg.shockJerkG && rawMagG >= cfg.shockMinG)
+
+        if (pendingFreeLandingIdx < 0L) {
+            if (isLandingSpike) {
+                pendingFreeLandingIdx = idx
+                pendingFreeLandingNs = t
+                state = JumpState.LANDING_IMPACT
+            }
+            return null
+        }
+
+        // Wait impactWindowMs after landing shockwave onset so full impact + ground support are buffered.
+        if (t - pendingFreeLandingNs >= ms(cfg.impactWindowMs)) {
+            val ldet = pendingFreeLandingIdx
+            pendingFreeLandingIdx = -1L
+            val result = analyzeFreeApproachLanding(ldet, idx)
+            if (result != null) {
+                jumpsDetected++
+                enterCooldown(t, cfg.cooldownMs)
+                return result
+            }
+            state = JumpState.IDLE
+        }
+        return null
+    }
+
+    /**
+     * Retrospective landing-anchored analysis for [DetectionMode.FREE_APPROACH].
+     */
+    private fun analyzeFreeApproachLanding(ldet: Long, nowIdx: Long): JumpResult? {
+        val h = history
+        val cfg = config
+        val g = gravity
+        val oldest = h.oldestIndex()
+        if (!h.contains(ldet)) return null
+
+        // Step A: Verify real post-impact ground support (filters out brief mid-air backboard/rim slaps).
+        var postSum = 0.0
+        var postPeakG = 0f
+        var postCnt = 0
+        run {
+            var k = ldet
+            while (k <= nowIdx) {
+                val mg = h.mag(k) / g
+                postSum += mg
+                if (mg > postPeakG) postPeakG = mg
+                postCnt++
+                k++
+            }
+        }
+        val postMeanG = if (postCnt > 0) (postSum / postCnt).toFloat() else 0f
+        if (postPeakG < cfg.landingSpikeG && postMeanG < 1.10f) return null
+        if (postMeanG < 0.95f) {
+            // Still in free-fall right after spike -> mid-air backboard/rim touch, not ground landing!
+            return null
+        }
+
+        // Step B: Walk slightly backward from the landing spike to find the onset of the landing rise
+        // (where low-pass support signal drops below 0.90g entering the flight valley).
+        // Using abs(vf) prevents an inverted/drifted quaternion (-1g) from masquerading as freefall.
+        fun supportG(k: Long): Float {
+            val mg = h.magF(k) / g
+            if (mg >= 1.25f) return mg
+            return min(abs(h.vf(k)) / g, mg)
+        }
+        var iLand = ldet
+        val backLimitLand = h.t(ldet) - ms(110f)
+        while (iLand > oldest && h.t(iLand) >= backLimitLand && supportG(iLand) >= 0.88f) {
+            iLand--
+        }
+        if (supportG(iLand) >= 0.88f) {
+            // No low-G flight valley immediately before this spike (e.g., walking/dribbling slap).
+            return null
+        }
+
+        // Step C: Trace backward across the entire ballistic flight valley.
+        // Stop immediately on a hard propulsion wall (magF >= 1.25g) or sustained >= 0.88g (>= 55ms).
+        var cursor = iLand
+        var valleyStart = iLand
+        var highStartNs = Long.MIN_VALUE
+        val maxSearchBackNs = h.t(iLand) - ms(cfg.maxFlightMs + 220f)
+        var minSupportG = supportG(iLand)
+        var minRawMagG = h.mag(iLand) / g
+        while (cursor > oldest && h.t(cursor) >= maxSearchBackNs) {
+            val sg = supportG(cursor)
+            val rmg = h.mag(cursor) / g
+            if (sg < minSupportG) minSupportG = sg
+            if (rmg < minRawMagG) minRawMagG = rmg
+
+            if (sg < 0.88f) {
+                valleyStart = cursor
+                highStartNs = Long.MIN_VALUE
+            } else {
+                if (highStartNs == Long.MIN_VALUE) {
+                    highStartNs = h.t(cursor)
+                } else if (highStartNs - h.t(cursor) >= ms(55f)) {
+                    // Sustained >= 0.88g for >= 55ms -> reached the takeoff propulsion wall!
+                    break
+                }
+            }
+            cursor--
+        }
+
+        val approxFlightMs = (h.t(iLand) - h.t(valleyStart)) / 1e6f
+        if (approxFlightMs < cfg.minFlightMs - 40f) {
+            reject(RejectionReason.FLIGHT_TOO_SHORT, h.t(iLand), approxFlightMs, "valley %.0f ms".format(approxFlightMs))
+            return null
+        }
+        if (approxFlightMs > cfg.maxFlightMs + 120f) {
+            reject(RejectionReason.FLIGHT_TOO_LONG, h.t(iLand), approxFlightMs, "valley %.0f ms".format(approxFlightMs))
+            return null
+        }
+
+        // Step D: Newton's 2nd Law Free-Fall Verification over the central 60% of the valley.
+        // While feet are on the ground (dribbling/walking), mean(worldAz) ≈ 1.0g.
+        // During true ballistic flight, mean(worldAz) ≈ 0g even with aggressive wrist arm-swing!
+        val valleyN = (iLand - valleyStart).toInt()
+        if (valleyN < 6) return null
+        val coreA = valleyStart + valleyN / 5
+        val coreB = iLand - valleyN / 5
+        val coreN = (coreB - coreA + 1).toInt().coerceAtLeast(1)
+        ensureScratch(coreN)
+
+        var vSum = 0.0
+        for (k in 0 until coreN) {
+            val v = h.v(coreA + k)
+            scratchF[k] = v
+            vSum += v
+        }
+        val vMeanG = (vSum / coreN / g).toFloat()
+        val vBaseline = median(scratchF, coreN)
+        for (k in 0 until coreN) scratchF[k] = abs(scratchF[k] - vBaseline)
+        val vSigma = 1.4826f * median(scratchF, coreN)
+
+        var mSum = 0.0
+        for (k in 0 until coreN) {
+            val m = h.mag(coreA + k)
+            scratchF[k] = m
+            mSum += m
+        }
+        val magMeanG = (mSum / coreN / g).toFloat()
+        val magBaseline = median(scratchF, coreN)
+        for (k in 0 until coreN) scratchF[k] = abs(scratchF[k] - magBaseline)
+        val magSigma = 1.4826f * median(scratchF, coreN)
+
+        // Require true low-gravity ballistic flight (accepts either clean worldAz or clean |a|).
+        val cleanWorldFlight = vMeanG < 0.50f && (vBaseline / g) < 0.50f && minSupportG < 0.45f
+        val cleanMagFlight = magMeanG < 0.58f && (magBaseline / g) < 0.58f && minRawMagG < 0.45f
+        if (!cleanWorldFlight && !cleanMagFlight) {
+            reject(
+                RejectionReason.DIRTY_FREEFALL,
+                h.t(iLand),
+                approxFlightMs,
+                "vMean=%.2fg magMean=%.2fg minG=%.2fg".format(vMeanG, magMeanG, minSupportG),
+            )
+            return null
+        }
+
+        // Step E: Require a real takeoff propulsion / arm-swing peak in the 450 ms before valleyStart.
+        val pushSearchStartNs = h.t(valleyStart) - ms(450f)
+        var peakPushG = 0f
+        var peakPushIdx = valleyStart
+        var p = valleyStart
+        while (p > oldest && h.t(p) >= pushSearchStartNs) {
+            val pg = max(h.vf(p), h.magF(p)) / g
+            if (pg > peakPushG) {
+                peakPushG = pg
+                peakPushIdx = p
+            }
+            p--
+        }
+        if (peakPushG < cfg.minPeakTakeoffG) {
+            reject(RejectionReason.NO_TAKEOFF_IMPULSE, h.t(iLand), approxFlightMs, "peakPush %.2fg".format(peakPushG))
+            return null
+        }
+
+        // Step F: Exact sub-sample takeoff & landing edge measurement.
+        // Pick the cleaner channel between worldAz and a_total for edge regression.
+        val useTotalMag = !cleanWorldFlight || (abs(vBaseline) > 0.35f * g || vSigma > 0.30f * g)
+        fun sig(k: Long): Float = if (useTotalMag) h.mag(k) else h.v(k)
+        val baseline = if (useTotalMag) magBaseline else vBaseline
+        val sigma = if (useTotalMag) magSigma else vSigma
+        val target = if (useTotalMag) baseline.coerceIn(0f, 0.35f * g) else baseline.coerceIn(-0.15f * g, 0.15f * g)
+
+        val refNs = h.t(valleyStart)
+        fun sec(k: Long): Double = (h.t(k) - refNs) * 1e-9
+
+        // Landing edge: extrapolate rising shockwave back to freefall plateau.
+        val hiL = if (useTotalMag) max(g, baseline + max(0.55f * g, 3.5f * sigma)) else baseline + max(0.50f * g, 4f * sigma)
+        var iEdge = iLand
+        while (iEdge < nowIdx && sig(iEdge) < hiL) iEdge++
+        while (iEdge - 1 > valleyStart && sig(iEdge - 1) >= hiL) iEdge--
+        val tLandS: Double = run {
+            val t0 = sec(iEdge - 1)
+            val t1 = sec(iEdge)
+            val v0 = sig(iEdge - 1).toDouble()
+            val v1 = sig(iEdge).toDouble()
+            val dt = t1 - t0
+            val est = if (v1 - v0 > 1e-6) t0 + (target - v0) / (v1 - v0) * dt else t0
+            est.coerceIn(t0 - dt, t1)
+        }
+
+        // Takeoff edge: after peakPushIdx, find force decay ramp to freefall plateau.
+        val tTakeoffS: Double = if (useTotalMag) {
+            var cross1g = peakPushIdx
+            while (cross1g < iEdge && sig(cross1g) >= g) cross1g++
+            val loT = baseline + max(0.15f * g, 2.5f * sigma)
+            var crossLo = cross1g
+            while (crossLo < iEdge && sig(crossLo) > loT) crossLo++
+            if (crossLo > cross1g && crossLo <= iEdge) {
+                var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0
+                var cnt = 0
+                var m = max(peakPushIdx, cross1g - 1)
+                while (m <= crossLo) {
+                    val x = sec(m); val y = sig(m).toDouble()
+                    sx += x; sy += y; sxx += x * x; sxy += x * y
+                    cnt++
+                    m++
+                }
+                val den = cnt * sxx - sx * sx
+                val slope = if (cnt >= 2 && abs(den) > 1e-18) (cnt * sxy - sx * sy) / den else 0.0
+                val lo = sec(cross1g)
+                val hi = sec(crossLo) + (sec(crossLo) - sec(max(cross1g, crossLo - 1))) * 2
+                if (slope < -1e-6) {
+                    val icpt = (sy - slope * sx) / cnt
+                    ((target - icpt) / slope).coerceIn(lo, hi)
+                } else {
+                    sec(crossLo)
+                }
+            } else {
+                sec(valleyStart)
+            }
+        } else {
+            val hiT = baseline + 0.60f * g
+            val loT = baseline + max(0.15f * g, 3f * sigma)
+            var j1 = valleyStart
+            while (j1 > oldest && h.v(j1) < hiT && refNs - h.t(j1) < ms(350f)) j1--
+            var j2 = j1 + 1
+            while (j2 < iEdge && h.v(j2) > loT) j2++
+            var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0
+            var cnt = 0
+            var m = j1
+            while (m <= j2) {
+                val x = sec(m); val y = h.v(m).toDouble()
+                sx += x; sy += y; sxx += x * x; sxy += x * y
+                cnt++
+                m++
+            }
+            val den = cnt * sxx - sx * sx
+            val slope = if (cnt >= 2 && abs(den) > 1e-18) (cnt * sxy - sx * sy) / den else 0.0
+            val lo = sec(j1)
+            val hi = sec(j2) + (sec(j2) - sec(max(j1, j2 - 1))) * 2
+            if (slope < -1e-6) {
+                val icpt = (sy - slope * sx) / cnt
+                ((target - icpt) / slope).coerceIn(lo, hi)
+            } else {
+                sec(valleyStart)
+            }
+        }
+
+        val flightS = tLandS - tTakeoffS
+        val flightMs = (flightS * 1000.0).toFloat()
+        val landNs = refNs + (tLandS * 1e9).toLong()
+        val takeoffNs = refNs + (tTakeoffS * 1e9).toLong()
+
+        if (flightMs < cfg.minFlightMs) {
+            reject(RejectionReason.FLIGHT_TOO_SHORT, landNs, flightMs, "flight %.0f ms < %.0f".format(flightMs, cfg.minFlightMs))
+            return null
+        }
+        if (flightMs > cfg.maxFlightMs) {
+            reject(RejectionReason.FLIGHT_TOO_LONG, landNs, flightMs, "flight %.0f ms > %.0f".format(flightMs, cfg.maxFlightMs))
+            return null
+        }
+
+        // Step G: Auto-Jump Classifier (500ms pre-takeoff horizontal acceleration & gyro asymmetry).
+        var peakHorizG = 0f
+        var sumHorizSq = 0.0
+        var horizCnt = 0
+        var peakGyro = 0f
+        val pre500Ns = takeoffNs - ms(500f)
+        run {
+            var q = valleyStart
+            while (q > oldest && h.t(q) >= pre500Ns) {
+                val hg = h.hMag(q) / g
+                if (hg > peakHorizG) peakHorizG = hg
+                sumHorizSq += hg * hg
+                horizCnt++
+                val gy = h.gyro(q)
+                if (gy > peakGyro) peakGyro = gy
+                q--
+            }
+        }
+        val horizRmsG = if (horizCnt > 0) kotlin.math.sqrt(sumHorizSq / horizCnt).toFloat() else 0f
+        val jumpType = JumpAnalytics.classifyJumpType(
+            mode = cfg.mode,
+            peakHorizontalG = peakHorizG,
+            horizontalRmsG = horizRmsG,
+            peakGyroAsymmetryRadS = peakGyro,
+        )
+
+        // Step H: Landing impact impulse + loose-strap detection.
+        val winEndNs = landNs + ms(cfg.impactWindowMs)
+        var cnt = 0
+        run {
+            var k = iEdge - 2
+            while (k <= nowIdx) {
+                if (h.contains(k) && h.t(k) >= landNs - ms(10f) && h.t(k) <= winEndNs) cnt++
+                k++
+            }
+            ensureScratch(cnt)
+            var w = 0
+            k = iEdge - 2
+            while (k <= nowIdx) {
+                if (h.contains(k) && h.t(k) >= landNs - ms(10f) && h.t(k) <= winEndNs) {
+                    scratchT[w] = h.t(k)
+                    scratchF[w] = h.mag(k)
+                    w++
+                }
+                k++
+            }
+        }
+        val impact = ImpactAnalyzer.computeLandingImpact(scratchT, scratchF, cnt, landNs, g, cfg.impactConfig)
+        val peakLandingG = max(impact.peakLandingG, postPeakG)
+        val looseStrap = JumpAnalytics.isStrapLooseSuspected(
+            highFreqRmsG = strapChatterStats.rms,
+            peakLandingG = peakLandingG,
+            flightSigmaG = sigma / g,
+        )
+
+        val effFlightS = (flightS - cfg.tuckCompensationMs / 1000.0).coerceAtLeast(0.0)
+        val rawHeightCm = (Physics.heightFromFlightTime(effFlightS) * 100.0).toFloat()
+        val heightCm = rawHeightCm * cfg.calibrationFactor
+        val vFlight = Physics.takeoffVelocityFromFlightTime(flightS).toFloat()
+        val conf = (0.65f + 0.35f * (1f - min(1f, abs(minSupportG) / 0.5f))).clamp01()
+
+        return JumpResult(
+            heightCm = heightCm,
+            flightTimeMs = flightMs,
+            peakTakeoffG = peakPushG,
+            peakLandingG = peakLandingG,
+            asphaltLoadScore = impact.loadScore,
+            confidenceScore = conf,
+            mode = cfg.mode,
+            timestampMs = landNs / 1_000_000L,
+            takeoffTimestampNs = takeoffNs,
+            landingTimestampNs = landNs,
+            impactImpulseGs = impact.impactImpulseGs,
+            impulseTakeoffVelocityMs = vFlight,
+            rawHeightCm = rawHeightCm,
+            jumpType = jumpType,
+            looseStrapSuspected = looseStrap,
+        )
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -807,15 +1205,16 @@ internal class WorldHistory(private val capacity: Int) {
     private val vRaw = FloatArray(capacity)
     private val vFilt = FloatArray(capacity)
     private val magRaw = FloatArray(capacity)
+    private val magFilt = FloatArray(capacity)
     private val horizRaw = FloatArray(capacity)
     private val gyroRaw = FloatArray(capacity)
 
     var count: Long = 0
         private set
 
-    fun push(t: Long, v: Float, vf: Float, mag: Float, hMag: Float, gyro: Float): Long {
+    fun push(t: Long, v: Float, vf: Float, mag: Float, mf: Float, hMag: Float, gyro: Float): Long {
         val i = (count % capacity).toInt()
-        ts[i] = t; vRaw[i] = v; vFilt[i] = vf; magRaw[i] = mag; horizRaw[i] = hMag; gyroRaw[i] = gyro
+        ts[i] = t; vRaw[i] = v; vFilt[i] = vf; magRaw[i] = mag; magFilt[i] = mf; horizRaw[i] = hMag; gyroRaw[i] = gyro
         return count++
     }
 
@@ -826,6 +1225,7 @@ internal class WorldHistory(private val capacity: Int) {
     fun v(idx: Long): Float = vRaw[slot(idx)]
     fun vf(idx: Long): Float = vFilt[slot(idx)]
     fun mag(idx: Long): Float = magRaw[slot(idx)]
+    fun magF(idx: Long): Float = magFilt[slot(idx)]
     fun hMag(idx: Long): Float = horizRaw[slot(idx)]
     fun gyro(idx: Long): Float = gyroRaw[slot(idx)]
 
